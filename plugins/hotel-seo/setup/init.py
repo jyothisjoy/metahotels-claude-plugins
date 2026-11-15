@@ -32,7 +32,7 @@ SERVER_SRC = PLUGIN_DIR / 'server'
 SKILL_SRC = PLUGIN_DIR / 'skills' / 'hotel-seo'
 sys.path.insert(0, str(SERVER_SRC))
 
-from hotel_seo_tools import __version__, health, librecrawl_proc, paths  # noqa: E402
+from hotel_seo_tools import __version__, health, launch, librecrawl_proc, paths  # noqa: E402
 
 LIBRECRAWL_REPO = 'PhialsBasement/LibreCrawl'
 LIBRECRAWL_PIN = '05a1372de8334ca18dec0bc1f7470c62901a9418'   # 29 Sep 2026, tested 14 Oct 2026
@@ -137,6 +137,11 @@ def install_librecrawl(uv, force=False):
 def install_pdf_chromium():
     say('\n[2/5] Chromium for PDFs')
     run([sys.executable, '-m', 'playwright', 'install', 'chromium'])
+    # Search Console and GA4 run through uvx; installing them now keeps their first start inside Claude
+    # Code under its 30 s limit (a cold GA4 install takes close to a minute).
+    say('       Search Console and GA4 servers')
+    for which, ok in launch.warm().items():
+        say(f'       {which}: {"ready" if ok else "install failed (check the network, then run init again)"}')
 
 
 # ---------------------------------------------------------------- 3. Desktop app

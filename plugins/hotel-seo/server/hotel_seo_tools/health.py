@@ -4,7 +4,7 @@ import shutil
 
 import requests
 
-from . import __version__, librecrawl_proc, paths
+from . import __version__, launch, librecrawl_proc, paths
 
 DESKTOP_COPY = paths.HOME / 'server'
 
@@ -145,6 +145,11 @@ def run(google=True):
         _row('OAuth client file', paths.CLIENT_SECRET.exists(), str(paths.CLIENT_SECRET),
              'Plugin files are incomplete; reinstall the hotel-seo plugin.'),
     ]
+    servers = launch.ready()
+    rows.append(_row('Search Console / GA4 servers installed', all(servers.values()),
+                     ', '.join(f'{w}: {"ready" if ok else "not installed"}' for w, ok in servers.items()),
+                     'Run /hotel-seo init (a first install takes about a minute, past the 30 s start limit; '
+                     'until then the server times out in /mcp).'))
     version_file = DESKTOP_COPY / 'hotel_seo_tools' / '__init__.py'
     if version_file.exists():
         desk = version_file.read_text().split('"')[1] if '"' in version_file.read_text() else '?'

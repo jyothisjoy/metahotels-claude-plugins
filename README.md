@@ -306,6 +306,12 @@ each timeline date, two-column lists only when long, check lists in two panels, 
 **Needs Meta MCP 1.7.0 on each site** (Rank Math redirects, `elementor-insert-element`, and results Python clients
 can read: `create-post` / `update-post` no longer fail on an empty `applied`).
 
+**2.3.1:**
+- **GA4 server no longer times out on start:** `analytics-mcp` is pinned (1.1.0). Unpinned, uvx asked PyPI on every
+  start and installed each new release from scratch (about a minute, past Claude Code's 30 s limit). `/hotel-seo init`
+  now installs the Search Console and GA4 servers ahead of time (`hotel-seo-launch warm`) and `health_check` shows
+  whether they are installed.
+
 Run `/hotel-seo init` (or `hotel-seo-auth`) once: the Google sign-in now includes Business Profile by default and tests
 each Business Profile API; enable the **My Business Lodging API** on the Cloud project if it says so.
 
