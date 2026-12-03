@@ -195,7 +195,12 @@ def setup_desktop(uv):
                      'desktop app). Quit the desktop app completely (tray icon -> Quit) and run init again.')
     shutil.copytree(SERVER_SRC, copy, ignore=shutil.ignore_patterns('.venv', '__pycache__', '*.pyc'))
     paths.GOOGLE_DIR.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(PLUGIN_DIR / 'setup' / 'google' / 'client_secret.json', paths.GOOGLE_DIR / 'client_secret.json')
+    secret = paths.CLIENT_SECRET
+    if not secret.exists():
+        sys.exit(f'  No Google OAuth client file. Put client_secret.json (from the MetaHotels admin, never from git) at\n'
+                 f'  {paths.GOOGLE_DIR / "client_secret.json"} or point HOTEL_SEO_CLIENT_SECRET at it, then run init again.')
+    if secret.resolve() != (paths.GOOGLE_DIR / 'client_secret.json').resolve():
+        paths.write_private(paths.GOOGLE_DIR / 'client_secret.json', secret.read_text(encoding='utf-8'))
     run([uv, 'sync', '--project', copy, '--quiet'])
     say(f'  server copy at {copy}')
     # The server reads the agent contract (templates/report.schema.json) and the FLOW prompts from the plugin's

@@ -1,0 +1,19 @@
+{
+  "mcpServers": {
+    "hotel-seo-lite-tools": {
+      "command": "uv",
+      "args": ["run", "--quiet", "--project", "${CLAUDE_PLUGIN_ROOT}/server", "hotel-seo-lite-tools"],
+      "env": { "PYTHONUTF8": "1" }
+    },
+    "hotel-seo-lite-gsc": {
+      "command": "uv",
+      "args": ["run", "--quiet", "--project", "${CLAUDE_PLUGIN_ROOT}/server", "hotel-seo-launch", "gsc"],
+      "env": { "PYTHONUTF8": "1" }
+    },
+    "hotel-seo-lite-ga4": {
+      "command": "uv",
+      "args": ["run", "--quiet", "--project", "${CLAUDE_PLUGIN_ROOT}/server", "hotel-seo-launch", "ga4"],
+      "env": { "PYTHONUTF8": "1" }
+    }
+  }
+}

@@ -189,7 +189,7 @@ def login():
     data = _load()
     data[KEYS[args.name]['field']] = key
     paths.HOME.mkdir(parents=True, exist_ok=True)
-    FILE.write_text(json.dumps(data, indent=2), encoding='utf-8')
+    paths.write_private(FILE, json.dumps(data, indent=2))
     try:
         FILE.chmod(0o600)
     except OSError:

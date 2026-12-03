@@ -143,7 +143,7 @@ def run(google=True):
              'Not an error: it starts automatically on the first crawl.'),
         check_chromium(),
         _row('OAuth client file', paths.CLIENT_SECRET.exists(), str(paths.CLIENT_SECRET),
-             'Plugin files are incomplete; reinstall the hotel-seo plugin.'),
+             'Put client_secret.json (from the MetaHotels admin) in ~/.metahotels-seo/google/ or set HOTEL_SEO_CLIENT_SECRET.'),
     ]
     servers = launch.ready()
     rows.append(_row('Search Console / GA4 servers installed', all(servers.values()),

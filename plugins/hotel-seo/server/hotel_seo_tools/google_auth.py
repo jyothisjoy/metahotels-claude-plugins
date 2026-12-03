@@ -68,8 +68,7 @@ def main():
         sys.exit('Google returned no refresh token. Run the sign-in again.')
 
     client = json.loads(paths.CLIENT_SECRET.read_text())['installed']
-    paths.GOOGLE_DIR.mkdir(parents=True, exist_ok=True)
-    paths.GA_CREDENTIALS.write_text(json.dumps({
+    paths.write_private(paths.GA_CREDENTIALS, json.dumps({
         'type': 'authorized_user',
         'client_id': client['client_id'],
         'client_secret': client['client_secret'],
@@ -77,8 +76,7 @@ def main():
         'quota_project_id': client['project_id'],
         'scopes': list(creds.scopes or []),
     }, indent=2))
-    paths.GSC_CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    paths.GSC_TOKEN.write_text(creds.to_json())
+    paths.write_private(paths.GSC_TOKEN, creds.to_json())
     print(f'WROTE {paths.GA_CREDENTIALS}', flush=True)
     print(f'WROTE {paths.GSC_TOKEN}', flush=True)
 

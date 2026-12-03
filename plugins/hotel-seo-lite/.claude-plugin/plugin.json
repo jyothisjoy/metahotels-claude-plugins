@@ -1,0 +1,8 @@
+{
+  "name": "hotel-seo-lite",
+  "version": "0.1.0",
+  "description": "Lean hotel SEO base for MetaHotels: machine setup and health check, LibreCrawl site crawls, and the API handlers (Search Console, GA4, Keyword Planner, Bing Webmaster, Serper, places, Google Business Profile, site WordPress MCP reads)",
+  "author": {
+    "name": "MetaHotels"
+  }
+}

@@ -15,6 +15,12 @@
       "version": "2.3.1"
     },
     {
+      "name": "hotel-seo-lite",
+      "source": "./plugins/hotel-seo-lite",
+      "description": "Lean hotel SEO base for MetaHotels: machine setup and health check, LibreCrawl site crawls, and the API handlers (Search Console, GA4, Keyword Planner, Bing Webmaster, Serper, places, Google Business Profile, site WordPress MCP reads)",
+      "version": "0.1.0"
+    },
+    {
       "name": "metahotels-optimize",
       "source": "./plugins/metahotels-optimize",
       "description": "Complete performance pass for MetaHotels hotel websites (WordPress + Elementor + LiteSpeed, Mirai booking engine): /metahotels-optimize:optimize --init, then /metahotels-optimize:optimize <site>.",

@@ -96,7 +96,7 @@ def login():
     if not key:
         raise SystemExit('Nothing saved.')
     paths.HOME.mkdir(parents=True, exist_ok=True)
-    CONFIG.write_text(json.dumps({'api_key': key}))
+    paths.write_private(CONFIG, json.dumps({'api_key': key}))
     try:
         CONFIG.chmod(0o600)
     except OSError:
