@@ -1,0 +1,6 @@
+# Never shipped with the plugin (the marketplace installs this folder from git)
+server/.venv/
+server/.pytest_cache/
+__pycache__/
+setup/google/client_secret.json
+docs/

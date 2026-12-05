@@ -43,7 +43,7 @@ def api():
     s = requests.Session()
     r = s.get(f'{api_base()}/user/info', timeout=10)
     if r.status_code == 401:
-        raise RuntimeError('LibreCrawl is not in local mode (got 401). Run /hotel-seo init again.')
+        raise RuntimeError('LibreCrawl is not in local mode (got 401). Run /hotel-seo-lite init again.')
     return s
 
 

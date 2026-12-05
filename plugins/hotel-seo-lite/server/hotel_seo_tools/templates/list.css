@@ -16,7 +16,7 @@
 }
 * { box-sizing: border-box; }
 html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-body { font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; font-size: 9.6pt; line-height: 1.45; color: var(--ink); margin: 0; }
+body { font-family: "Segoe UI", "Noto Sans", "Noto Sans Arabic", "Helvetica Neue", Tahoma, "Geeza Pro", Arial, sans-serif; font-size: 9.6pt; line-height: 1.45; color: var(--ink); margin: 0; }
 h1 { color: var(--navy); font-size: 19pt; margin: 0 0 2pt; line-height: 1.2; }
 .sub { color: var(--muted); margin: 0 0 9pt; }
 h2 { color: #fff; background: var(--bar); font-size: 12pt; margin: 13pt 0 5pt; padding: 5pt 9pt; border-radius: 3pt;
@@ -66,3 +66,16 @@ section { break-inside: auto; }
 .sev-medium { color: #1f2328; background: #f0a640; }
 .sev-low { color: #1f2328; background: #d6dbe1; }
 .sev-info { color: #1f2328; background: #eef1f5; }
+
+/* Arabic (and any right-to-left text): cells, paragraphs and list items carry dir="auto", so each one takes the
+   direction of its own first strong letter; text-align: start then means "right" for Arabic. */
+[dir="auto"] { unicode-bidi: plaintext; text-align: start; }
+table.grid td[dir="auto"] { text-align: start; }
+table.grid td.num { text-align: right; white-space: nowrap; }
+
+/* image previews (on-page alt-text) */
+.figures { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 8px; }
+.figures figure { margin: 0; width: 150px; break-inside: avoid; }
+.figures img { width: 150px; height: 100px; object-fit: cover; border: 1px solid #d9dee5; border-radius: 3px; display: block; }
+.figures .noimg { width: 150px; height: 100px; background: #f2f4f7; color: #8a94a3; font-size: 9pt; display: flex; align-items: center; justify-content: center; border-radius: 3px; }
+.figures figcaption { font-size: 8pt; color: #4a5565; margin-top: 3px; overflow-wrap: anywhere; }

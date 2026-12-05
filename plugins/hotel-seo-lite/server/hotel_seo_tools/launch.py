@@ -46,7 +46,7 @@ def find_uvx():
                  Path.home() / '.cargo' / 'bin' / 'uvx'):
         if cand.exists():
             return str(cand)
-    sys.exit('uvx not found. Run /hotel-seo init.')
+    sys.exit('uvx not found. Run /hotel-seo-lite init.')
 
 
 def _uvx_env(which, offline=False, timeout=None):

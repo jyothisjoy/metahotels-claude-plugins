@@ -87,12 +87,13 @@ def _in_property(url, prop):
 
 
 def inspect_all(gsc_property, site, out_dir, crawl_dir='', extra_urls=None, daily_budget=1900,
-                max_age_days=7, progress=None):
+                max_age_days=7, progress=None, sitemaps=True):
+    """sitemaps=False with extra_urls only: inspect just that list (the per-language samples of initiate-seo)."""
     s = _session()
     if s is None:
         return {'checked': False, 'reason': 'no Search Console sign-in (run hotel-seo-auth)'}
     urls = list(dict.fromkeys((extra_urls or []) + (_crawl_urls(crawl_dir) if crawl_dir else [])
-                              + _sitemap_urls(site)))
+                              + (_sitemap_urls(site) if sitemaps else [])))
     urls = [u for u in urls if _in_property(u, gsc_property)]
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     cf = _cache_file(gsc_property)

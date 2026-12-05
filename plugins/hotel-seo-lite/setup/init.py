@@ -61,7 +61,7 @@ def find_uv():
                  Path.home() / '.cargo' / 'bin' / 'uv'):
         if cand.exists():
             return str(cand)
-    sys.exit('uv not found. Install it first (see SKILL.md, /hotel-seo init step 1).')
+    sys.exit('uv not found. Install it first (see references/init.md, step 1).')
 
 
 # ---------------------------------------------------------------- 1. LibreCrawl
@@ -119,7 +119,7 @@ def install_librecrawl(uv, force=False):
     env_file = dest / '.env'
     if not env_file.exists():
         env_file.write_text(
-            '# Written by /hotel-seo init. Local mode = no login; bound to 127.0.0.1 by the launcher.\n'
+            '# Written by /hotel-seo-lite init. Local mode = no login; bound to 127.0.0.1 by the launcher.\n'
             'LOCAL_MODE=true\nHOST_BINDING=127.0.0.1\n'
             f'SECRET_KEY={secrets.token_hex(32)}\n', encoding='utf-8')
     (dest / 'data').mkdir(exist_ok=True)
@@ -193,7 +193,11 @@ def setup_desktop(uv):
         except OSError as e:
             sys.exit(f'  Could not replace {copy}: {e}\n  A program still has files open there (usually the Claude '
                      'desktop app). Quit the desktop app completely (tray icon -> Quit) and run init again.')
-    shutil.copytree(SERVER_SRC, copy, ignore=shutil.ignore_patterns('.venv', '__pycache__', '*.pyc'))
+    shutil.copytree(SERVER_SRC, copy, ignore=shutil.ignore_patterns('.venv', '__pycache__', '*.pyc', 'tests',
+                                                                     '.pytest_cache'))
+    # the copy has no skills/ folder: keep the data files (markets, keyword scoring) next to its pyproject.toml
+    for f in (SKILL_SRC / 'data').glob('*.json'):
+        shutil.copy2(f, copy / f.name)
     paths.GOOGLE_DIR.mkdir(parents=True, exist_ok=True)
     secret = paths.CLIENT_SECRET
     if not secret.exists():

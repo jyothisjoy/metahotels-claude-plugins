@@ -108,16 +108,37 @@ _W.update(dict(zip('abcdefghijklmnopqrstuvwxyz',
 TITLE_FONT_PX = 20
 
 
-def title_px(text):
-    """Width of a title in Google's results (Arial ~20px), rounded. Accented letters count as their base letter."""
+def _script_widths():
+    import json
+    from pathlib import Path
+    f = Path(__file__).resolve().parent / 'glyph_widths.json'
+    if not f.exists():
+        return {}
+    d = json.loads(f.read_text(encoding='utf-8'))
+    return {**d.get('cyrillic', {}), **d.get('arabic', {})}
+
+
+_W_SCRIPTS = _script_widths()
+# Arabic marks (harakat, shadda) and joiners take no width; a space in Arabic text is as wide as a Latin one.
+_ZERO_WIDTH = re.compile('[ً-ٰٟ‌‍ـ]')
+
+
+def text_px(text, font_px=TITLE_FONT_PX):
+    """Width of text in Arial at font_px, rounded: Latin, Cyrillic and Arabic from Arial's own metrics; accented
+    letters count as their base letter; other scripts as 556/1000 em (a digit)."""
     total = 0
-    for ch in str(text):
-        w = _W.get(ch)
+    for ch in _ZERO_WIDTH.sub('', str(text)):
+        w = _W.get(ch) or _W_SCRIPTS.get(ch)
         if w is None:
             base = unicodedata.normalize('NFKD', ch)[:1]
-            w = _W.get(base, 556)
+            w = _W.get(base) or _W_SCRIPTS.get(base) or 556
         total += w
-    return round(total * TITLE_FONT_PX / 1000)
+    return round(total * font_px / 1000)
+
+
+def title_px(text):
+    """Width of a title in Google's results (Arial ~20px), rounded."""
+    return text_px(text)
 
 
 def _plain(cell):

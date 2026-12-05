@@ -1,0 +1,347 @@
+{
+ "_about": "How on-page activities find a WordPress MCP tool for each operation. Never a fixed tool name: each operation lists patterns tried in order against the site's own tool list (or, on an abilities server, the abilities that discover-abilities returns). A pattern matches when its name regex matches the tool's short name (mcp-adapter- prefix removed), its desc regex (if any) matches the description, every property in schema_all is in the input schema (for batch tools: in the items' schema) and its read/write kind fits the operation. The first match wins. fields: which input/output property carries each value, first one present wins. An operation with no match is 'unsupported' and becomes a manual task.",
+ "operations": {
+  "resolve_url": {
+   "kind": "read",
+   "patterns": [
+    {
+     "name": "^resolve-?url",
+     "schema_all": [
+      "urls"
+     ]
+    },
+    {
+     "name": "(resolve|lookup|find).*(url|permalink)",
+     "desc": "url|permalink"
+    },
+    {
+     "name": "get.*by-?url",
+     "schema_any": [
+      "urls",
+      "url"
+     ]
+    }
+   ]
+  },
+  "read_page": {
+   "kind": "read",
+   "patterns": [
+    {
+     "name": "^(get-post|get-page|wp-get-post|read-post)$",
+     "schema_any": [
+      "post_id",
+      "id",
+      "slug"
+     ]
+    },
+    {
+     "name": "get.*(post|page)$",
+     "desc": "post|page"
+    }
+   ]
+  },
+  "list_pages": {
+   "kind": "read",
+   "patterns": [
+    {
+     "name": "^(list-posts|list-pages|search-posts)$"
+    },
+    {
+     "name": "(list|search|query).*(post|page)s?$",
+     "desc": "post|page"
+    }
+   ]
+  },
+  "read_seo_meta": {
+   "kind": "read",
+   "patterns": [
+    {
+     "name": "^seo-get-posts$",
+     "schema_any": [
+      "post_ids",
+      "post_id"
+     ]
+    },
+    {
+     "name": "seo|yoast|rank-?math|meta",
+     "desc": "seo|meta description|title",
+     "schema_any": [
+      "post_ids",
+      "post_id",
+      "id"
+     ],
+     "not_name": "settings|sitemap|redirect|schema"
+    }
+   ]
+  },
+  "write_seo_meta": {
+   "kind": "write",
+   "patterns": [
+    {
+     "name": "^seo-update-posts$",
+     "schema_any": [
+      "posts"
+     ]
+    },
+    {
+     "name": "seo|yoast|rank-?math|meta",
+     "desc": "seo|meta description|title",
+     "schema_any": [
+      "posts",
+      "post_id",
+      "id"
+     ],
+     "not_name": "settings|sitemap|redirect|schema|delete|media"
+    }
+   ]
+  },
+  "read_media": {
+   "kind": "read",
+   "patterns": [
+    {
+     "name": "^list-media$"
+    },
+    {
+     "name": "(list|get|search).*(media|attachment|image)",
+     "desc": "media|image|attachment"
+    }
+   ]
+  },
+  "write_media_alt": {
+   "kind": "write",
+   "patterns": [
+    {
+     "name": "^update-media$",
+     "schema_any": [
+      "alt_text",
+      "alt"
+     ]
+    },
+    {
+     "name": "(update|set).*(media|attachment|image|alt)",
+     "schema_any": [
+      "alt_text",
+      "alt",
+      "alternative_text"
+     ]
+    }
+   ]
+  },
+  "read_schema": {
+   "kind": "read",
+   "patterns": [
+    {
+     "name": "^elementor-(get|list)-custom-code$"
+    },
+    {
+     "name": "(get|list|read).*(schema|json-?ld|structured)",
+     "desc": "schema|json-ld|structured"
+    }
+   ]
+  },
+  "write_schema": {
+   "kind": "write",
+   "patterns": [
+    {
+     "name": "^elementor-set-custom-code$"
+    },
+    {
+     "name": "(set|update|write).*(schema|json-?ld|structured)",
+     "desc": "schema|json-ld|structured"
+    }
+   ]
+  },
+  "read_content": {
+   "kind": "read",
+   "patterns": [
+    {
+     "name": "^elementor-get-data$"
+    },
+    {
+     "name": "^get-post$",
+     "schema_any": [
+      "include_content"
+     ]
+    },
+    {
+     "name": "get.*(content|post)",
+     "desc": "content"
+    }
+   ]
+  },
+  "write_content": {
+   "kind": "write",
+   "patterns": [
+    {
+     "name": "^replace-text$"
+    },
+    {
+     "name": "^update-post$"
+    },
+    {
+     "name": "(update|edit).*(post|page|content)$",
+     "desc": "content"
+    }
+   ]
+  },
+  "list_translations": {
+   "kind": "read",
+   "patterns": [
+    {
+     "name": "^polylang-get-post-translations$"
+    },
+    {
+     "name": "(wpml|polylang|translation).*(get|list)|(get|list).*translations",
+     "desc": "translation|language"
+    }
+   ]
+  },
+  "link_translations": {
+   "kind": "write",
+   "patterns": [
+    {
+     "name": "^polylang-link-post-translations$"
+    },
+    {
+     "name": "link.*translation|translation.*link",
+     "desc": "translation"
+    }
+   ]
+  },
+  "list_redirects": {
+   "kind": "read",
+   "patterns": [
+    {
+     "name": "^redirects-list$"
+    },
+    {
+     "name": "redirect.*(list|get)|(list|get).*redirect"
+    }
+   ]
+  },
+  "write_redirect": {
+   "kind": "write",
+   "patterns": [
+    {
+     "name": "^redirects-create$"
+    },
+    {
+     "name": "redirect.*(create|add)|(create|add).*redirect"
+    }
+   ]
+  },
+  "set_status": {
+   "kind": "write",
+   "patterns": [
+    {
+     "name": "^set-post-status$"
+    },
+    {
+     "name": "(set|update|change).*status",
+     "desc": "status|publish|draft"
+    }
+   ]
+  },
+  "purge_cache": {
+   "kind": "write",
+   "patterns": [
+    {
+     "name": "^purge-cache$"
+    },
+    {
+     "name": "(purge|clear|flush).*cache"
+    }
+   ]
+  }
+ },
+ "fields": {
+  "post_id": [
+   "post_id",
+   "id",
+   "ID",
+   "postId"
+  ],
+  "title": [
+   "seo.title",
+   "seo_title",
+   "meta_title",
+   "title_tag",
+   "rank_math_title",
+   "yoast_title"
+  ],
+  "description": [
+   "seo.description",
+   "meta_description",
+   "description",
+   "metadesc",
+   "seo_description",
+   "rank_math_description",
+   "yoast_metadesc"
+  ],
+  "write_title": [
+   "title",
+   "seo_title",
+   "meta_title",
+   "rank_math_title",
+   "yoast_title"
+  ],
+  "write_description": [
+   "description",
+   "meta_description",
+   "metadesc",
+   "seo_description",
+   "rank_math_description",
+   "yoast_metadesc"
+  ],
+  "ability_name": [
+   "ability_name",
+   "ability",
+   "name"
+  ],
+  "ability_params": [
+   "parameters",
+   "params",
+   "input",
+   "arguments",
+   "args"
+  ],
+  "attachment_id": [
+   "attachment_id",
+   "media_id",
+   "id",
+   "ID"
+  ],
+  "alt": [
+   "alt_text",
+   "alt",
+   "alternative_text"
+  ],
+  "write_alt": [
+   "alt_text",
+   "alt",
+   "alternative_text"
+  ]
+ },
+ "observed": {
+  "nubian-hotels.com": {
+   "_comment": "Real site, read on 5 Dec 2026 with read-only calls (content-integrations-status, seo-get-settings, seo-get-posts, resolve-url). MetaHotels WordPress MCP adapter 1.8.1, Rank Math 1.0.283, Polylang Pro 3.8.5 (en, ru, it, ar, fr, es, zh, de), Elementor Pro 4.4.2, LiteSpeed cache. Tools are listed as mcp-adapter-<name>. A custom Rank Math SEO title replaces the post type template, so the brand must be written into the title.",
+   "resolve_url": "resolve-url",
+   "read_page": "get-post",
+   "list_pages": "list-posts",
+   "read_seo_meta": "seo-get-posts",
+   "write_seo_meta": "seo-update-posts",
+   "read_media": "list-media",
+   "write_media_alt": "update-media",
+   "read_schema": "elementor-get-custom-code",
+   "write_schema": "elementor-set-custom-code",
+   "read_content": "elementor-get-data",
+   "write_content": "replace-text",
+   "list_translations": "polylang-get-post-translations",
+   "link_translations": "polylang-link-post-translations",
+   "list_redirects": "redirects-list",
+   "write_redirect": "redirects-create",
+   "set_status": "set-post-status",
+   "purge_cache": "purge-cache"
+  }
+ }
+}

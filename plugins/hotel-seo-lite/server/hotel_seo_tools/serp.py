@@ -185,11 +185,12 @@ def _map_pack(data, hotel_name):
 
 
 def rank(keyword, site, prefixes, hotel_name, city, country='United Arab Emirates', hl='en', pages=PAGES,
-         rival_names=()):
+         rival_names=(), gl=None):
     """One keyword: position of the hotel's page (or None in the top `pages`*10), the URL, results above it,
-    another page of the same site that ranks instead (group sites), the map pack, and page 1's composition."""
+    another page of the same site that ranks instead (group sites), the map pack, and page 1's composition.
+    gl: Google's country code (e.g. "de") when searching from a market outside the Gulf list in COUNTRY."""
     host = _host(site)
-    loc, gl = location(city, country), gl_for(country)
+    loc, gl = location(city, country), (gl or gl_for(country)).lower()
     seen, credits, map_pack, other_page, comp = [], 0, None, None, None
     hit = None
     for page in range(1, pages + 1):

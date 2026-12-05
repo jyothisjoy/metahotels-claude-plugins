@@ -23,9 +23,11 @@ TEMPLATES = Path(__file__).resolve().parent / 'templates'
 REQUIRED = ('hotel', 'title', 'date', 'sections')
 STATUS = {'done': 'st-done', 'ok': 'st-done', 'partly': 'st-partly', 'partial': 'st-partly', 'open': 'st-open',
           'manual': 'st-partly', 'waiting': 'st-partly', 'fix': 'st-open'}
-BLOCKS = ('p', 'ol', 'ul', 'table', 'code', 'warning', 'note', 'paste', 'h3')
+BLOCKS = ('p', 'ol', 'ul', 'table', 'code', 'warning', 'note', 'paste', 'h3', 'figures')   # figures: [{src: data: URI, caption}]
 TITLES = ('Audit Report', 'Build Plan', 'Web Team List', 'Group Summary', 'Execute Report', 'Re-check',
-          'Monthly Report', 'Group Monthly Summary', 'Agency Fix List')
+          'Monthly Report', 'Group Monthly Summary', 'Agency Fix List', 'Keyword Research', 'Group Keyword Summary',
+          'On-page Proposal', 'On-page Report', 'Business Profile Proposal', 'Business Profile Summary',
+          'Review Insights')
 MONTHLY = ('Monthly Report', 'Group Monthly Summary')   # client look: monthly.html.j2
 DEFAULT_COLUMNS = ['#', 'Task', 'Time']
 DEFAULT_FOOTER = ('**When done:** purge the page cache and tell MetaHotels what changed. Every finding is re-checked '
@@ -298,12 +300,13 @@ def file_name(doc, out_dir=None):
     return f'{num} - {name}' if num not in (None, '') else name
 
 
-def render(doc_or_path, out_dir, keep_html=False):
+def render(doc_or_path, out_dir, keep_html=False, name=None):
+    """name: a fixed file name (e.g. "Keyword Research - <Hotel> - <date>.pdf") instead of the numbered one."""
     doc = validate(load(doc_or_path))
     page_html = build_html(doc)
     out_dir = paths.resolve(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    out = out_dir / file_name(doc, out_dir)
+    out = out_dir / (re.sub(r'[<>:"/\|?*]', '-', name) if name else file_name(doc, out_dir))
 
     from playwright.sync_api import sync_playwright
     footer = (f'<div style="font-size:7pt;color:#5b6470;width:100%;padding:0 13mm;display:flex;'

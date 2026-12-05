@@ -33,7 +33,7 @@ def start(wait=90):
     if is_running():
         return 'already running'
     if not is_installed():
-        raise RuntimeError('LibreCrawl is not installed on this machine. Run /hotel-seo init.')
+        raise RuntimeError('LibreCrawl is not installed on this machine. Run /hotel-seo-lite init.')
 
     env = dict(os.environ)
     env.update({

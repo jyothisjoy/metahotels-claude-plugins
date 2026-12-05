@@ -30,8 +30,11 @@ ADS_CONFIG = paths.GOOGLE_DIR / 'ads.json'
 ADS_SCOPE = 'https://www.googleapis.com/auth/adwords'
 # Google Ads geo target and language constants (developers.google.com/google-ads/api/data/geotargets)
 GEO = {'EG': 2818, 'AE': 2784, 'SA': 2682, 'GB': 2826, 'IN': 2356, 'RU': 2643, 'DE': 2276, 'US': 2840, 'KW': 2414,
-       'QA': 2634, 'OM': 2512, 'BH': 2048, 'FR': 2250, 'IT': 2380, 'CN': 2156, 'KZ': 2398, 'PK': 2586}
-LANG = {'en': 1000, 'ar': 1019, 'ru': 1031, 'de': 1001, 'fr': 1002, 'it': 1004, 'zh': 1017, 'hi': 1023}
+       'QA': 2634, 'OM': 2512, 'BH': 2048, 'FR': 2250, 'IT': 2380, 'CN': 2156, 'KZ': 2398, 'PK': 2586,
+       'PL': 2616, 'CZ': 2203}
+# Language constants, checked 2026-12-05 against developers.google.com/google-ads/api/data/codes-formats#languages
+LANG = {'en': 1000, 'ar': 1019, 'ru': 1031, 'de': 1001, 'fr': 1002, 'it': 1004, 'zh': 1017, 'hi': 1023,
+        'pl': 1030, 'cs': 1021, 'uk': 1036, 'nl': 1010, 'es': 1003, 'tr': 1037, 'fa': 1064}
 
 
 def configured():

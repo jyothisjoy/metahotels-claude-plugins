@@ -42,7 +42,7 @@ def _start_job(kind, fn, *args, **kwargs):
 
     if kind == 'crawl':
         kwargs['progress'] = progress
-    elif kind in ('serp', 'index_status', 'snapshot'):
+    elif kind in ('serp', 'index_status', 'snapshot', 'keywords', 'keyword_serp', 'onpage_apply', 'onpage_undo'):
         kwargs['progress'] = lambda msg: job.__setitem__('progress', msg)
 
     def run():
@@ -172,26 +172,42 @@ def librecrawl_control(action: str = 'status') -> str:
 # ---------------- hotels on a site
 
 @mcp.tool()
-def detect_hotels(crawl_dir: str) -> dict:
-    """Tell a hotel group from a single hotel by the site's page structure, and propose the hotels: a group has
-    several hotel sections under one parent path (Hotel schema, booking links, sub-pages each); a single hotel covers
-    the whole domain (paths ["/"]). Returns type ("group" / "single") and slug, name, paths, city, Mirai ID per
-    hotel. Show it to the user to confirm, ask for each hotel's Booking.com URL, then save_group."""
-    out = group.detect(crawl_dir)
-    hs = out.get('hotels') or []
-    out['type'] = 'single' if len(hs) == 1 and hs[0].get('paths') == ['/'] else 'group'
-    return out
+def detect_languages(crawl_dir: str, fetch_home: bool = True) -> dict:
+    """The site's languages from a crawl: mode (subfolder | subdomain | cctld | js | none), translation plugin
+    (wpml | polylang | translatepress | weglot | gtranslate | unknown), the default language (the one served at "/"),
+    each language with its folder, page count and hreflang value (a language needs at least 3 pages), x-default and
+    plain-English warnings (JavaScript translation Google may not see, translations on other domains, missing
+    hreflang). Also groups pages that are translations of each other. Writes <crawl>/languages.json and
+    translations.json. fetch_home: fetch the homepage once (kept as <crawl>/home.html) to recognise the plugin."""
+    from . import languages
+    info = _off_loop(languages.detect, crawl_dir, fetch=fetch_home)
+    cl = languages.clusters(crawl_dir, info)
+    return {**info, 'translations': {'file': str(paths.resolve(crawl_dir) / 'translations.json'), **cl['counts']}}
 
 
 @mcp.tool()
-def save_group(group_dir: str, group_info: dict, hotels: list[dict]) -> dict:
-    """Write <domain>/site.json after the user confirmed the hotels. group_info: {name, site, gsc_property,
-    ga4_property}. hotels: [{slug, name, paths, city, country, mirai_id, booking_com_url, gsc_property, ga4_property}].
-    One hotel with paths ["/"] = single-hotel site: its files go straight into <domain>/ (no group/ or hotels/ folders,
-    no Group Summary). A group gets <domain>/group/ for site-wide work and <domain>/hotels/<slug>/ per hotel.
+def detect_hotels(crawl_dir: str) -> dict:
+    """Tell a hotel group from a single hotel by the site's page structure (on the default-language pages), and
+    propose the hotels: a group has several hotel sections under one parent path (Hotel schema, booking links,
+    sub-pages each); a single hotel covers the whole domain. Run detect_languages first. Per hotel: slug, name, city,
+    country, paths per language ({"en": ["/hotels/x/"], "ar": ["/ar/hotels/x/"]}, through hreflang so translated slugs
+    work), pages_by_lang, missing_languages, destination and proposed source markets, Mirai ID. Show the user ONE
+    confirmation table (hotel | city | country | languages with page counts | markets) plus the warnings, then
+    save_group with the languages block."""
+    return group.detect(crawl_dir)
+
+
+@mcp.tool()
+def save_group(group_dir: str, group_info: dict, hotels: list[dict], languages: dict | None = None) -> dict:
+    """Write <domain>/site.json (version 2) after the user confirmed the hotels. group_info: {name, site,
+    gsc_property, ga4_property}. hotels: [{slug, name, paths: {lang: [paths]}, city, country, markets: [{country,
+    lang}], mirai_id, booking_com_url, gsc_property, ga4_property}] (a plain paths list still means the default
+    language; markets default to the destination's). languages: the "languages" block from detect_hotels (or the
+    detect_languages result). One hotel at "/" = single-hotel site: its files go straight into <domain>/ (no group/
+    or hotels/ folders, no Group Summary). A group gets <domain>/group/ and <domain>/hotels/<slug>/ per hotel.
     Returns "folders": use folders[slug] as <hotel dir> and folders["site"] as <site dir> in every later step."""
     try:
-        reg = group.save(group_dir, group_info, hotels)
+        reg = group.save(group_dir, group_info, hotels, languages)
     except ValueError as e:
         return {'error': str(e)}
     folders = {h['slug']: str(group.hotel_dir(group_dir, h['slug'], reg)) for h in reg['hotels']}
@@ -201,9 +217,38 @@ def save_group(group_dir: str, group_info: dict, hotels: list[dict]) -> dict:
 
 @mcp.tool()
 def partition_crawl(crawl_dir: str, group_dir: str) -> dict:
-    """Assign every crawled page to a hotel (longest path prefix) or to 'group' (shared pages). Writes
-    <crawl>/partition.json, which the agents, the keyword map and the report use."""
+    """Give every crawled page its hotel (or 'group' for shared pages), language, translation cluster and page type
+    (home, rooms, room, dining, offers, offer, meetings-events, weddings, spa-wellness, facilities, gallery, location,
+    contact, about, faq, blog-list, blog-post, legal, careers, booking, other). Writes <crawl>/pages.csv,
+    translations.json, partition.json {slug: [urls]} and partition-lang.json {slug: {lang: [urls]}}."""
     return group.partition(crawl_dir, group_dir)
+
+
+@mcp.tool()
+def edit_site(domain: str, changes: dict | None = None) -> dict:
+    """Show or edit <domain>/site.json. No changes: returns the current registry as a readable table. changes (all
+    optional): add_market / remove_market [{hotel, country, lang}], rename_hotel [{hotel, name}], set_paths [{hotel,
+    lang, paths}] (empty paths = leave that language out for the hotel), add_language [{code, prefix}], set_field
+    [{hotel, field, value}] (city, country, destination, mirai_id, booking_com_url, gbp_location, gsc_property,
+    ga4_property, review_signoff (how Google review replies are signed, e.g. "Ahmed, Guest Relations Manager"),
+    review_contact (the email or phone a complaint reply may give)), review_required [lang codes] (on-page changes in these languages need the language named in the
+    approval). hotel = slug or name. When paths or languages change, partition_crawl runs again on the latest
+    crawl."""
+    if not changes:
+        reg = group.load(domain)
+        if not reg:
+            return {'error': f'no site.json in {paths.resolve(domain)}: run initiate-seo first'}
+        return {'table': group.table(reg), 'site_json': str(group.file_for(domain))}
+    try:
+        reg, done, again = group.edit(domain, changes)
+    except (ValueError, FileNotFoundError) as e:
+        return {'error': str(e)}
+    out = {'changed': done, 'table': group.table(reg), 'site_json': str(group.file_for(domain))}
+    if again:
+        crawl = group.latest_crawl(domain)
+        out['partition'] = group.partition(crawl, domain) if crawl else \
+            'no crawl in this folder yet: partition_crawl runs after the next crawl'
+    return out
 
 
 # ---------------- Google Search Console, Keyword Planner, Bing, Serper, places
@@ -405,26 +450,27 @@ def gbp_photos(domain: str, slug: str, location: str = '') -> dict:
 
 
 @mcp.tool()
-def gbp_reviews_pending(domain: str, slug: str, location: str = '', since_days: int = 0) -> dict:
-    """Google reviews of one hotel that need a reply (no reply yet, or edited by the guest after the reply);
-    since_days > 0 keeps only those written or edited in the last since_days days. Each with stars, date, the
-    reviewer's display name and first name, language (en / ar / other), the review text (and Google's translation)
-    and any existing reply. Writes <hotel dir>/gbp/review-replies-<date>.json (+ .md) for you to fill: one "reply" per
-    review in the review's language, in the hotel's voice (rules in the file), or "skip": true. location defaults to
-    the hotel's linked profile (gbp_link). Read-only: nothing is sent."""
+def gbp_reviews_pending(domain: str, slug: str, location: str = '', since_days: int = 0, stars: str = '') -> dict:
+    """/hotel-seo-lite gbp reviews draft: Google reviews of one hotel that need a reply (no reply yet, or edited by the
+    guest after the reply). since_days > 0 keeps only those written or edited in the last since_days days; stars
+    ("1-2", "5") keeps only those. Each with stars, date, first name, language (en, ar, ru, de, it, pl...; a stars-only
+    review takes the profile's language), Arabic dialect (egyptian / gulf), German / Russian register (formal /
+    informal), needs_manager (safety, health, theft, discrimination, staff misconduct, legal threat) and any existing
+    reply. Writes <hotel dir>/gbp/reviews/<date>/review-replies-<date>.json (+ .md) for you to fill: one "reply" per
+    review in the review's language, ending with the hotel's sign-off (site.json review_signoff), or "skip": true.
+    Read-only: nothing is sent."""
     from . import gbp_reviews
-    return _off_loop(gbp_reviews.pending, domain, slug, location, since_days)
+    return _off_loop(gbp_reviews.pending, domain, slug, location, since_days, 200, stars)
 
 
 @mcp.tool()
 def gbp_review_drafts_check(file: str) -> dict:
-    """Lint every reply in a review-replies drafts file: language matches the review, at most 600 characters, no
-    prices / offers / codes / links, no surnames, booking or room numbers or other personal data, no arguing, an
-    apology and a confirmed hotel email or phone (hotel-facts.json) for 1-2 star reviews, no AI tells or keyword
-    stuffing. Problems block it; when there are none it writes the review sheet (review_sheet: <hotel dir>/Reports/
-    <date>/NN - <Hotel> Review Replies (<date>).xlsx): every review with the plugin's reply, a yellow "Final reply"
-    and "Send? (Yes / No)" the user or hotel edits (1-2 star reviews start as No). Show the user the 1-2 star ones
-    first (show_user_first). Replies are posted only from that sheet: gbp_review_sheet_import."""
+    """Lint every reply in a review-replies drafts file: the review's language (and formal German / Russian, the
+    guest's Arabic dialect), at most 600 characters, the hotel's sign-off, no prices / offers / codes / links, no
+    surnames, booking or room numbers, no arguing, an apology and a confirmed contact (hotel-facts.json or
+    review_contact) for 1-2 star reviews, an edited review's update acknowledged, the hotel name once, one keyword at
+    most, no AI tells. Problems block it; when there are none it also writes the review sheet (gbp review sheet).
+    Show the 1-2 star and needs_manager ones first (show_user_first)."""
     from . import gbp_reviews
     try:
         return gbp_reviews.check_drafts(file)
@@ -433,16 +479,152 @@ def gbp_review_drafts_check(file: str) -> dict:
 
 
 @mcp.tool()
+def gbp_review_sheet(file: str) -> dict:
+    """/hotel-seo-lite gbp reviews sheet: the editable review sheet for a checked drafts file (beside it in
+    gbp/reviews/<date>/): every review with the plugin's reply, a yellow "Final reply", "Send? (Yes / No)" and "Notes"
+    the hotel team edits (1-2 star and needs-manager reviews start as No)."""
+    from . import gbp_reviews
+    try:
+        return {'review_sheet': str(gbp_reviews.write_sheet(file))}
+    except (FileNotFoundError, ValueError) as e:
+        return {'error': str(e)}
+
+
+@mcp.tool()
 def gbp_review_sheet_import(xlsx: str) -> dict:
-    """Read the edited review sheet (from gbp_review_drafts_check): the rows marked "Send? = Yes" that are not proposed
-    yet, each "Final reply" linted again (problems block it). When clean, makes one gbp_write proposal of those
-    replies (sends nothing) and writes "Proposed, change <id>" in the sheet's Status. Show the preview word for word;
-    gbp_apply(change_file, confirm=change_id) only after the user approves that id in a later message."""
+    """/hotel-seo-lite gbp reviews import: read the edited review sheet: the rows marked "Send? = Yes" not proposed
+    yet, each "Final reply" linted again (problems block it). When clean, makes the gbp_write proposals (sends
+    nothing): one of the replies, and apart from it one of the needs-manager replies. Writes "Proposed, change <id>"
+    in the sheet's Status. Show each preview word for word; gbp_apply only after the user approves in a later
+    message."""
     from . import gbp_reviews
     try:
         return gbp_reviews.import_sheet(xlsx)
     except (FileNotFoundError, KeyError, ValueError) as e:
         return {'replies': 0, 'error': f'{type(e).__name__}: {e}'}
+
+
+@mcp.tool()
+def gbp_reviews_propose(file: str) -> dict:
+    """/hotel-seo-lite gbp reviews propose: check the drafts file, then propose (nothing sent): one change of the
+    replies, and apart from it one change of the needs-manager replies (never part of an approval of "all"). Show
+    every reply (1-2 star and needs-manager first) and each preview word for word. After the user approves in a later
+    message: gbp_apply(change_file, confirm=change_id) for all of a change, or gbp_change_subset first for part of
+    it (by stars, by language, excluding ids)."""
+    from . import gbp_reviews
+    try:
+        return _off_loop(gbp_reviews.propose_replies, file)
+    except (FileNotFoundError, ValueError) as e:
+        return {'proposed': False, 'error': str(e)}
+
+
+@mcp.tool()
+def gbp_change_subset(change_file: str, scope: dict | str, note: str) -> dict:
+    """After the user approved PART of a Business Profile change (only in a turn after their approval message; note
+    quotes their words): a new signed change file with just those items, the original marked "split". scope: "all" |
+    {"items": [ids]} | {"stars": [4, 5]} | {"langs": ["ar"]} | {"kinds": ["photo"]}, optionally "exclude": [ids].
+    Item ids: listing:websiteUri, listing:profile, attribute:<key>, lodging:<path>, photo:<n>, post:<n>,
+    review:<review id>. A needs-manager reply is approved only by naming its id in "items". Then gbp_apply on the new
+    file (confirm = its id or the approved id)."""
+    from . import gbp_write
+    return gbp_write.subset(change_file, scope, note)
+
+
+# ---------------- gbp optimize
+
+@mcp.tool()
+def gbp_optimize_check(domain: str, hotel: str = '', wait_seconds: int = 45) -> dict:
+    """/hotel-seo-lite gbp optimize check: one scorecard per hotel with a linked Business Profile (hotel: one slug),
+    10 areas (core info, categories, description, amenities, attributes, photos, posts, reviews, performance,
+    consistency) each ok / improve / problem / not checked with the reason. Hotels without a profile come back in
+    not_linked with the fix. Writes <hotel dir>/gbp/optimize/<date>/check.json + scorecard.md, and for a group a
+    Business Profile Summary PDF / XLSX in <domain>/gbp/<date>/. Read only. Background job."""
+    from . import gbp_optimize
+    job = _start_job('gbp_optimize_check', _op, gbp_optimize.check, domain, hotel or None)
+    return _wait(job, wait_seconds)
+
+
+@mcp.tool()
+def gbp_optimize_worklist(domain: str, slug: str) -> dict:
+    """What you need to draft a hotel's Business Profile proposal: the scorecard, current values, the UTM-tagged
+    website link, the booking engine, top keywords of the profile's language, confirmed facts, ready amenity changes,
+    suggested categories, photo candidates from the hotel's own pages, pages for the 4-week post plan, and the rules."""
+    from . import gbp_optimize
+    return _op(gbp_optimize.worklist, domain, slug)
+
+
+@mcp.tool()
+def gbp_optimize_photo(domain: str, slug: str, url: str) -> dict:
+    """Download one photo from the hotel's own site (never another site) and return the local file: Read it to look
+    at the photo before proposing it. Also checks Google's limits (JPG / PNG, 10 KB to 5 MB, 250 px+). Only looked-at
+    photos are accepted in the draft."""
+    from . import gbp_optimize
+    return _op(_off_loop, gbp_optimize.photo, domain, slug, url)
+
+
+@mcp.tool()
+def gbp_optimize_save_draft(domain: str, slug: str, draft: dict) -> dict:
+    """Save the drafted proposal for one hotel: {description, description_why, website, attributes,
+    additional_categories, lodging: true, special_hours, photos: [{url, category, why}], posts: [{week 1-4, topic,
+    type STANDARD|EVENT, summary, button LEARN_MORE|BOOK, url, photo_url, language}], why: {key: reason}, manual:
+    [{what, why}]}. Validated (description rules, own-site photos looked at, post policy, UTM added); the business
+    name, address and primary category are turned into manual tasks, never changes. Errors come back: fix and save
+    again."""
+    from . import gbp_optimize
+    return _op(gbp_optimize.save_draft, domain, slug, draft)
+
+
+@mcp.tool()
+def gbp_optimize_propose(domain: str, slug: str) -> dict:
+    """/hotel-seo-lite gbp optimize propose: build the signed change file from the saved draft (Google's validate-only
+    check, nothing sent), store the post plan, and render "Business Profile Proposal - <Hotel> - <date>" (PDF +
+    XLSX). Show the document and the preview; approval must come in a later user message."""
+    from . import gbp_optimize
+    return _op(_off_loop, gbp_optimize.propose, domain, slug)
+
+
+@mcp.tool()
+def gbp_optimize_propose_post(domain: str, slug: str, week: int) -> dict:
+    """Propose one week's post from the stored post plan (the API can't schedule posts). Nothing is sent; gbp_apply
+    after the user approves that change id in a later message."""
+    from . import gbp_optimize
+    return _op(_off_loop, gbp_optimize.propose_post, domain, slug, week)
+
+
+@mcp.tool()
+def gbp_optimize_verify(domain: str, slug: str, change_id: str) -> dict:
+    """/hotel-seo-lite gbp optimize verify: read an applied change back from the live profile (the day after, then
+    after 7 days): each item live, waiting for Google's review, overridden by Google (getGoogleUpdated) or not live.
+    Saved as verify-<id>-<date>.json; next_check says when to look again."""
+    from . import gbp_optimize
+    return _op(_off_loop, gbp_optimize.verify, domain, slug, change_id)
+
+
+# ---------------- gbp reviews insights
+
+@mcp.tool()
+def gbp_review_insights(domain: str, slug: str, months: int = 12) -> dict:
+    """/hotel-seo-lite gbp reviews insights, step 1: read the hotel's reviews (read only) and count rating, volume,
+    reply rate and time per month and reviewer language, praised / criticised topics, topics by market and hand-off
+    candidates. Returns short snippets per topic for you to paraphrase (never quote)."""
+    from . import gbp_insights
+    return _op(_off_loop, gbp_insights.data, domain, slug, months)
+
+
+@mcp.tool()
+def gbp_review_insights_save(domain: str, slug: str, notes: dict) -> dict:
+    """Step 2: {summary, examples: {topic: {praised: [..], criticised: [..]}} (2-3 short paraphrases, never quotes),
+    handoffs: {onpage: [..], gbp: [..], hotel: [..]}}. Paraphrases that copy a review are rejected."""
+    from . import gbp_insights
+    return _op(gbp_insights.save_notes, domain, slug, notes)
+
+
+@mcp.tool()
+def gbp_review_insights_render(domain: str, slug: str) -> dict:
+    """Step 3: "Review Insights - <Hotel> - <date>" PDF + XLSX in <hotel dir>/gbp/reviews/<date>/. Operational
+    issues are in a section and sheet for the hotel team only, never published."""
+    from . import gbp_insights
+    return _op(lambda: {'files': _off_loop(gbp_insights.render, domain, slug)})
 
 
 # ---------------- site WordPress MCP (read-only)
@@ -474,16 +656,268 @@ def site_mcp_read(site: str, tool: str, args: dict | None = None) -> dict:
 
 @mcp.tool()
 def collect_snapshot(domain: str, crawl_dir: str, wait_seconds: int = 45) -> dict:
-    """initiate-seo step 2: after crawl_site, save_group and partition_crawl, pull and save every free data source
-    for each hotel of <domain>/site.json: Search Console (16 months by query, page, query+page, day, country, device),
-    GA4 (12 months: totals, organic, AI assistants, by month, channel, source, landing page, device, country),
-    Business Profile (links the profile by website if needed: report, photos, amenities), coordinates and nearby
-    places, Keyword Planner volumes for the top Search Console queries; site-wide: URL inspection of every crawled URL and Bing Webmaster. Never calls Serper.
-    Writes <domain>/snapshot-<date>/ and its manifest.json (each source ok / skipped with reason / error).
-    Background job: 5-20 min; call job_status while state is "running"."""
+    """initiate-seo, last step: after crawl_site, save_group and partition_crawl, pull and save every free data source
+    for each hotel x language of <domain>/site.json: Search Console (16 months by query, page, query+page, day,
+    country, device) and GA4 (12 months: totals, organic, AI assistants, by month, channel, source, landing page,
+    device, country) per language with exact folder filters plus the hotel's all-languages total, URL Inspection on a
+    sample per language; per hotel Business Profile (links the profile by website if needed: report, photos,
+    amenities), coordinates and nearby places; site-wide URL inspection of every crawled URL and Bing Webmaster. No
+    Keyword Planner (the keywords command) and never Serper. Writes <domain>/snapshot-<date>/ and its manifest.json
+    (each hotel x language x source ok / skipped with reason / error; totals_not_adding_up flags slices that don't
+    sum to the hotel total). Background job: 5-20 min; call job_status while state is "running"."""
     from . import snapshot
     job = _start_job('snapshot', snapshot.collect, domain, crawl_dir)
     return _wait(job, wait_seconds)
+
+
+# ---------------- keywords (per hotel x market)
+
+def _kw(fn, *a, **k):
+    """Run a keyword_research step; a missing set-up step or a bad input comes back as plain words."""
+    from . import keyword_research as kr
+    try:
+        return fn(*a, **k)
+    except kr.Skip as e:
+        return {'error': str(e)}
+    except (ValueError, FileNotFoundError) as e:
+        return {'error': str(e)}
+
+
+@mcp.tool()
+def keyword_markets(domain: str) -> dict:
+    """The hotels x markets keyword research will run for (from site.json v2), each with whether it already has
+    sources, seeds, candidates, labels and scores. Use it to show the plan and resume a run."""
+    from . import keyword_research as kr
+    reg = group.load(domain)
+    if not reg:
+        return {'error': f'no site.json in {paths.resolve(domain)}: run /hotel-seo-lite initiate-seo first'}
+    out = []
+    for h in reg['hotels']:
+        hdir = group.hotel_dir(domain, h['slug'], reg)
+        for mid in kr.hotel_markets(domain, h['slug']):
+            k = hdir / 'keywords' / mid
+            out.append({'hotel': h['slug'], 'market': mid,
+                        'done': [f for f in ('sources.json', 'seeds.json', 'candidates.csv', 'labels.json',
+                                             'serp.json', 'scored.csv') if (k / f).exists()]})
+    return {'runs': out, 'estimate_minutes': round(len(out) * 6)}
+
+
+@mcp.tool()
+def keyword_sources(domain: str, slug: str, market: str) -> dict:
+    """Seed material for one hotel x market (market like "de-DE"): Search Console queries in the market's language
+    and from its country, the hotel's page titles / H1s in that language by page type, Business Profile categories
+    and amenities, landmarks and rival hotels nearby, name spellings, place names. Writes keywords/<market>/sources.json."""
+    from . import keyword_research as kr
+    return _kw(_off_loop, kr.keyword_sources, domain, slug, market)
+
+
+@mcp.tool()
+def save_keyword_seeds(domain: str, slug: str, market: str, seeds: list[dict]) -> dict:
+    """Save 30-80 seeds as locals in the market type them (not word-for-word translations): [{keyword, type,
+    variant_of?}], type one of brand, brand-intent, landmark, feature, room-offer, seasonal, question, generic,
+    competitor. Duplicates dropped; a script that doesn't fit the market is a warning."""
+    from . import keyword_research as kr
+    return _kw(kr.save_keyword_seeds, domain, slug, market, seeds)
+
+
+@mcp.tool()
+def keyword_expand(domain: str, slug: str, market: str, refresh: bool = False, wait_seconds: int = 45) -> dict:
+    """Keyword Planner for one hotel x market, in the market's country and language: ideas from the seeds and the
+    hotel's main page, volumes for seeds + ideas + Search Console queries. Writes ideas.csv, volumes.csv,
+    candidates.csv (spelling variants merged, at most 1,500). Cached per market for 30 days (refresh=true ignores
+    the cache). Background job."""
+    from . import keyword_research as kr
+    job = _start_job('keywords', _kw, kr.keyword_expand, domain, slug, market, refresh=refresh)
+    return _wait(job, wait_seconds)
+
+
+@mcp.tool()
+def keyword_candidates(domain: str, slug: str, market: str, offset: int = 0, limit: int = 150) -> dict:
+    """A page of candidates to label (keyword, searches, sources, Search Console impressions / position / page)."""
+    from . import keyword_research as kr
+    return _kw(kr.keyword_candidates, domain, slug, market, offset, limit)
+
+
+@mcp.tool()
+def save_keyword_labels(domain: str, slug: str, market: str, labels: list[dict]) -> dict:
+    """Save labels: [{keyword, keep, type, intent (book | research | info | navigational), relevance 0-3,
+    variant_group, english (meaning, for non-English keywords), note?}]. Rules: references/keywords.md."""
+    from . import keyword_research as kr
+    return _kw(kr.save_keyword_labels, domain, slug, market, labels)
+
+
+@mcp.tool()
+def keyword_serp_check(domain: str, slug: str, market: str, top_n: int = 20, confirm: bool = False,
+                       wait_seconds: int = 45) -> dict:
+    """Only with --serp. Page one for the top keywords from the market's country and language (brand terms also from
+    the hotel's city): our position, booking sites' share of page one, map pack. confirm=false returns the most
+    Serper credits it can use; confirm=true only after the user agreed in a later message (background job)."""
+    from . import keyword_research as kr
+    if not confirm:
+        return _kw(kr.keyword_serp_check, domain, slug, market, top_n, False)
+    job = _start_job('keyword_serp', _kw, kr.keyword_serp_check, domain, slug, market, top_n, True)
+    return _wait(job, wait_seconds)
+
+
+@mcp.tool()
+def keyword_score(domain: str, slug: str, market: str) -> dict:
+    """Score the kept keywords of one hotel x market (weights in data/keyword-scoring.json), with priority and a
+    one-line reason each. Writes scored.csv."""
+    from . import keyword_research as kr
+    return _kw(kr.keyword_score, domain, slug, market)
+
+
+@mcp.tool()
+def build_keyword_map(domain: str, slug: str) -> dict:
+    """keyword-map.csv for one hotel across its scored markets: the page in the market's language that should own
+    each keyword, the action (keep / optimise / create page / translate page / merge) and flags (gap,
+    missing-language, conflict, ambiguous). Returns the rows to resolve."""
+    from . import keyword_research as kr
+    return _kw(kr.build_keyword_map, domain, slug)
+
+
+@mcp.tool()
+def save_keyword_map_edits(domain: str, slug: str, edits: list[dict]) -> dict:
+    """Resolve ambiguous / conflict rows: [{market, keyword, target_page, action, reason}]. Kept and re-applied
+    whenever the map is rebuilt."""
+    from . import keyword_research as kr
+    return _kw(kr.save_keyword_map_edits, domain, slug, edits)
+
+
+@mcp.tool()
+def save_tracked_keywords(domain: str, slug: str, market: str, keywords_list: list[str]) -> dict:
+    """15-30 keywords to follow in one market: every main brand term plus the best non-brand terms per type. Saved
+    in tracked.json with today's Search Console position as the baseline."""
+    from . import keyword_research as kr
+    return _kw(kr.save_tracked_keywords, domain, slug, market, keywords_list)
+
+
+@mcp.tool()
+def build_keyword_document(domain: str, slug: str = '', narrative: dict | None = None) -> dict:
+    """The keyword research deliverables in <domain>/keyword-research-<date>/. First call without narrative: saves
+    the numbers and says what to write. Second call with narrative {"hotels": {slug: {"summary": [5-7 bullets],
+    "briefs": {page key: one line}, "meanings": {keyword: English}}}, "group": {"summary": [...]}}: lints the words
+    (fix every problem), then renders a PDF per hotel (+ a group summary), the XLSX and keyword-research.json."""
+    from . import keyword_research as kr
+    return _kw(_off_loop, kr.build_keyword_document, domain, slug or None, narrative)
+
+
+# ---------------- on-page (shared engine + activities)
+
+def _op(fn, *a, **k):
+    """Run an on-page step; a missing set-up step or a bad input comes back as plain words."""
+    try:
+        return fn(*a, **k)
+    except (ValueError, FileNotFoundError, LookupError, PermissionError) as e:
+        return {'error': str(e)}
+
+
+@mcp.tool()
+def onpage_capabilities(domain: str, refresh: bool = False) -> dict:
+    """What the site's WordPress MCP can do for on-page work: SEO plugin, language plugin, page builder, cache, title
+    templates, and each operation (read/write SEO meta, media alt, schema, content, translations, redirects, status,
+    cache purge) with the tool it maps to or why it is unsupported (those changes become manual tasks). Cached 7 days."""
+    from .onpage import capabilities
+    return _op(lambda: capabilities.summary(capabilities.detect(domain, refresh)))
+
+
+@mcp.tool()
+def onpage_check(domain: str, activity: str, hotel: str = '', lang: str = '', pages: str = '',
+                 wait_seconds: int = 45) -> dict:
+    """Step check of /hotel-seo-lite on-page <activity>: find problems per hotel x language (default: every hotel and
+    language; hotel / lang / pages (a path prefix such as /rooms/) narrow it). Writes check.json; never writes to the
+    site. Background job: reads current values through the site's MCP."""
+    from .onpage import engine
+    job = _start_job('onpage_check', _op, engine.check, domain, activity, hotel or None, lang or None, pages or None)
+    return _wait(job, wait_seconds)
+
+
+@mcp.tool()
+def onpage_worklist(domain: str, activity: str, offset: int = 0, limit: int = 40) -> dict:
+    """Pages to draft, one entry per translation cluster with every language: current values, problems, keywords
+    (from the keyword map, else Search Console), brand and hotel facts, plus the activity's drafting rules."""
+    from .onpage import engine
+    return _op(engine.worklist, domain, activity, offset, limit)
+
+
+@mcp.tool()
+def save_onpage_drafts(domain: str, activity: str, drafts: list[dict]) -> dict:
+    """Save drafts for the current check. titles: [{url, title?, description?, keyword, why}] or {url, keep: true,
+    reason}. Each is validated (width, script, keyword, brand, one keyword one page, uniqueness, stuffing, claims,
+    copylint); rejected drafts come back with their errors: fix and send again."""
+    from .onpage import engine
+    return _op(engine.save_drafts, domain, activity, drafts)
+
+
+@mcp.tool()
+def onpage_propose(domain: str, activity: str) -> dict:
+    """Build the change file from the saved drafts and the check (change-<id>.json), and render the proposal PDF and
+    XLSX. Writes nothing to the site. Show the document; approval must come in a later user message."""
+    from .onpage import engine
+    return _op(_off_loop, engine.propose, domain, activity)
+
+
+@mcp.tool()
+def onpage_approve(domain: str, change_id: str, scope: dict | str, note: str) -> dict:
+    """Record the user's approval of a change. Call ONLY in a turn that follows the user's explicit approval message,
+    never in the same turn as onpage_propose; note quotes their words. scope: "all" | {"langs": [...]} |
+    {"hotels": [...]} | {"items": [...]}, optionally with "exclude": [item ids]. Languages listed in site.json
+    review_required must be named ({"langs": ["ar"]}); "all" does not cover them."""
+    from .onpage import changes
+    return _op(changes.approve, domain, change_id, scope, note)
+
+
+@mcp.tool()
+def onpage_apply(domain: str, change_id: str, confirm: str, wait_seconds: int = 45) -> dict:
+    """Write an approved change to the site. confirm must equal the change id. Re-reads each live value first and
+    skips anything changed on the site since the proposal; batches of 10 with before values saved; stops at the first
+    error; purges the cache when the site can. Background job."""
+    from .onpage import apply
+    job = _start_job('onpage_apply', _op, apply.apply, domain, change_id, confirm)
+    return _wait(job, wait_seconds)
+
+
+@mcp.tool()
+def onpage_undo(domain: str, batch_id: str, confirm: str, wait_seconds: int = 45) -> dict:
+    """Restore the before values of one applied batch, only after the user confirms. confirm must equal the batch id.
+    Items changed on the site since we wrote them are left alone and reported. Background job."""
+    from .onpage import apply
+    job = _start_job('onpage_undo', _op, apply.undo, domain, batch_id, confirm)
+    return _wait(job, wait_seconds)
+
+
+@mcp.tool()
+def onpage_verify(domain: str, activity: str, ref: str, wait_seconds: int = 45) -> dict:
+    """Check applied items (ref: change id or batch id): re-read through the site's MCP and fetch the public page.
+    Each item is live, not-live or overridden (stored, but the public page shows something else). Background job."""
+    from .onpage import verify
+    job = _start_job('onpage_verify', _op, verify.verify, domain, activity, ref)
+    return _wait(job, wait_seconds)
+
+
+@mcp.tool()
+def onpage_document(domain: str, change_id: str) -> dict:
+    """Render (again) the PDF and XLSX for a change: every language of a page side by side."""
+    from .onpage import document
+    return _op(lambda: {'files': _off_loop(document.render_change, domain, change_id)})
+
+
+@mcp.tool()
+def onpage_image(domain: str, image: str) -> dict:
+    """on-page alt-text: download a small copy of an image from the current check (image = the key from
+    onpage_worklist, or its file name) and return the local file. Read that file to look at the image before writing
+    its alt text; drafts are only accepted for images looked at this way. Only images on the hotel's own site."""
+    from .onpage.activities import alt_text
+    return _op(_off_loop, alt_text.fetch_image, domain, image)
+
+
+@mcp.tool()
+def onpage_status(domain: str) -> dict:
+    """/hotel-seo-lite on-page status: per hotel x language, the last check per activity, open problems, changes
+    proposed / applied / verified, and keyword coverage (high-priority searches whose target page has them in its
+    title). One table plus PDF and XLSX."""
+    from .onpage import engine
+    return _op(_off_loop, engine.status, domain)
 
 
 def main():

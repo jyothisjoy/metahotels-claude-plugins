@@ -84,13 +84,22 @@ def _find_property(host):
     return None, f'no GA4 web stream for {host} is visible to the signed-in account'
 
 
+def path_filter(prefixes):
+    """Landing page is in one of the folders: an anchored regex, so '/hotels/x/' never matches '/ar/hotels/x/' and a
+    folder never matches a longer name ('/x/' vs '/x-2/')."""
+    alts = sorted({re.escape(p.rstrip('/')) for p in prefixes})
+    return {'filter': {'fieldName': 'landingPage', 'stringFilter': {
+        'matchType': 'PARTIAL_REGEXP', 'value': '^(?:' + '|'.join(alts) + ')(?:[/?#]|$)', 'caseSensitive': False}}}
+
+
 def _filter(prefixes, extra=None):
-    """Landing page starts with one of the hotel's path prefixes (and the extra filter, if any)."""
+    """The slice filter and the extra filter (if any), joined with AND. prefixes: a ready GA4 filter expression (from
+    snapshot.slice_filters, exact per hotel x language) or, as before, a list of path folders."""
     parts = []
-    if prefixes and prefixes != ['/']:
-        parts.append({'orGroup': {'expressions': [
-            {'filter': {'fieldName': 'landingPage', 'stringFilter': {'matchType': 'BEGINS_WITH', 'value': p}}}
-            for p in prefixes]}})
+    if isinstance(prefixes, dict):
+        parts.append(prefixes)
+    elif prefixes and prefixes != ['/']:
+        parts.append(path_filter(prefixes))
     if extra:
         parts.append(extra)
     if not parts:

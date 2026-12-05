@@ -34,6 +34,7 @@ import hmac
 import json
 import secrets
 import re
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 
 from . import paths
@@ -60,6 +61,8 @@ def _key():
 
 def _sign(c):
     signed = {k: c[k] for k in ('id', 'location', 'account', 'created', 'expires', 'ops')}
+    if c.get('parent'):
+        signed['parent'] = c['parent']        # a subset of an approved change (subset())
     return hmac.new(_key(), json.dumps(signed, sort_keys=True, ensure_ascii=False, default=str).encode(),
                     hashlib.sha256).hexdigest()
 
@@ -124,7 +127,9 @@ def _category(name, region):
     if str(name).startswith(('categories/', 'gcid:')):
         return {'name': name if name.startswith('categories/') else f'categories/{name}'}
     data = _get(f'{INFO}/categories', {'regionCode': region or 'AE', 'languageCode': 'en', 'view': 'BASIC',
-                                       'filter': f'displayName={name}', 'pageSize': 20})
+                                       # quoted: Google refuses an unquoted name with a space in it
+                                       'filter': 'displayName="{}"'.format(str(name).replace('"', '')),
+                                       'pageSize': 20})
     cats = data.get('categories', [])
     exact = [c for c in cats if c.get('displayName', '').lower() == str(name).lower()]
     if len(exact) == 1 or len(cats) == 1:
@@ -314,7 +319,7 @@ def propose(location, changes, out_dir='', allow_risky=False):
     # ---- attributes: one PATCH
     if changes.get('attributes'):
         meta = {m['parent'].split('/')[-1]: m for m in
-                _get(f'{INFO}/attributes', {'parent': name, 'languageCode': 'en', 'pageSize': 200}).get('attributeMetadata', [])}
+                _get(f'{INFO}/attributes', {'parent': name, 'pageSize': 200}).get('attributeMetadata', [])}
         current = {a['name'].split('/')[-1]: a for a in _get(f'{INFO}/{name}/attributes').get('attributes', [])}
         body, amask, arows = [], [], []
         for k, v in changes['attributes'].items():
@@ -345,8 +350,13 @@ def propose(location, changes, out_dir='', allow_risky=False):
             raise GbpError('a review reply must be 1-4096 characters')
         rv = _get(f"{base}/reviews/{r['review_id']}")
         old = (rv.get('reviewReply') or {}).get('comment', '')
-        ops.append({'kind': 'review_reply', 'review': {'stars': rv.get('starRating'), 'date': rv.get('createTime', '')[:10],
-                                                       'comment': (rv.get('comment') or '')[:600]},
+        from .gbp import STARS
+        from .gbp_reviews import _split_comment, language as _lang
+        ops.append({'kind': 'review_reply', 'review': {'id': r['review_id'], 'stars': STARS.get(rv.get('starRating'), rv.get('starRating')),
+                                                       'date': rv.get('createTime', '')[:10],
+                                                       'comment': (rv.get('comment') or '')[:600],
+                                                       'language': r.get('language') or _lang(_split_comment(rv.get('comment'))[0]),
+                                                       'needs_manager': bool(r.get('needs_manager'))},
                     'rows': [('Reply', old, text)], 'method': 'PUT', 'url': f"{base}/reviews/{r['review_id']}/reply",
                     'body': {'comment': text}, 'before': old})
     for rid in changes.get('delete_review_replies', []):
@@ -408,6 +418,8 @@ def _fmt(v):
         return '(empty)'
     if isinstance(v, list) and len(v) == 1 and isinstance(v[0], bool):
         return 'yes' if v[0] else 'no'
+    if isinstance(v, list) and all(isinstance(x, str) for x in v):
+        return ', '.join(v)
     return v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)
 
 
@@ -419,7 +431,10 @@ def _preview(c):
         L.append('')
     for op in c['ops']:
         if op.get('review'):
-            L.append(f"Review ({op['review'].get('stars')}, {op['review'].get('date', '')}): \"{op['review']['comment']}\"")
+            rv = op['review']
+            L.append(f"Review ({rv.get('stars')}★, {rv.get('date', '')}"
+                     + (f", {rv['language']}" if rv.get('language') else '')
+                     + (', NEEDS THE MANAGER' if rv.get('needs_manager') else '') + f"): \"{rv['comment']}\"")
         for label, before, after in op['rows']:
             L += [f'**{label}**', f'- now: {_fmt(before)}', f'- after: {_fmt(after)}', '']
     L.append(f"Nothing has been sent. Approve to apply change {c['id']} (expires {c['expires'][:16]} UTC).")
@@ -455,13 +470,14 @@ def apply(change_file, confirm):
     if not hmac.compare_digest(str(c.get('mac', '')), _sign(c)):
         return {'checked': False, 'reason': 'the change file was edited after gbp_propose wrote it, or was made on '
                 'another machine; nothing sent. Propose the change again.'}
-    if str(confirm).strip() != c['id']:
+    if str(confirm).strip() not in (c['id'], c.get('parent') or c['id']):
         return {'checked': False, 'reason': f"confirm must be the change id {c['id']} the user approved; nothing sent"}
     bad = [op.get('url') for op in c['ops'] if not _op_target_ok(op, c)]
     if bad:
         return {'checked': False, 'reason': f"requests outside this profile's Business Profile API: {bad[:3]}; nothing sent"}
     if c['status'] != 'proposed':
-        return {'checked': False, 'reason': f"change {c['id']} is already {c['status']}; propose a new one"}
+        return {'checked': False, 'reason': f"change {c['id']} is already {c['status']}; propose a new one"
+                + (f" or apply {c['subset']}" if c.get('subset') else '')}
     if datetime.now(timezone.utc) > datetime.fromisoformat(c['expires']):
         return {'checked': False, 'reason': f"change {c['id']} expired; propose it again so the before values are fresh"}
     results = []
@@ -523,3 +539,181 @@ def history(location='', limit=20):
     if location:
         rows = [r for r in rows if location.lower() in (r['location'] + ' ' + r['title']).lower()]
     return {'changes': rows[::-1][:limit]}
+
+
+# ---------- partial approval: a new change file from the approved part of a proposal ----------
+
+LISTING_KEY = {'Website link': 'websiteUri', 'Phone': 'phoneNumbers', 'Description': 'profile',
+               'Opening hours': 'regularHours', 'Special hours': 'specialHours', 'Additional categories': 'categories',
+               'PRIMARY CATEGORY (risky)': 'categories', 'BUSINESS NAME (risky)': 'title',
+               'ADDRESS (risky)': 'storefrontAddress'}
+
+
+def items(c):
+    """Every approvable item of a change: [{id, label, kind, stars, language, needs_manager}]. Ids: listing:<field>,
+    attribute:<key>, lodging:<path>, photo:<n>, post:<n>, review:<review id>, delete_post:<n>,
+    delete_reply:<review id>."""
+    out, n = [], Counter()
+    for op in c['ops']:
+        k = op['kind']
+        if k == 'listing':
+            for label, _, _ in op['rows']:
+                key = LISTING_KEY.get(label, label)
+                if not any(x['id'] == f'listing:{key}' for x in out):
+                    out.append({'id': f'listing:{key}', 'label': label, 'kind': k})
+        elif k == 'attributes':
+            for m, row in zip(op['params']['attributeMask'].split(','), op['rows']):
+                out.append({'id': f"attribute:{m.split('/')[-1]}", 'label': row[0], 'kind': k})
+        elif k == 'lodging':
+            for p, row in zip(op['after'], op['rows']):
+                out.append({'id': f'lodging:{p}', 'label': row[0], 'kind': k})
+        elif k in ('review_reply', 'delete_review_reply'):
+            rv = op.get('review') or {}
+            rid = rv.get('id') or op['url'].rsplit('/reply', 1)[0].rsplit('/', 1)[-1]
+            out.append({'id': f"{'review' if k == 'review_reply' else 'delete_reply'}:{rid}", 'label': f'Reply to {rid}',
+                        'kind': k, 'stars': rv.get('stars'), 'language': rv.get('language'),
+                        'needs_manager': bool(rv.get('needs_manager'))})
+        else:
+            n[k] += 1
+            out.append({'id': f'{k}:{n[k]}', 'label': op['rows'][0][0] if op['rows'] else k, 'kind': k})
+    return out
+
+
+def select(c, scope):
+    """The item ids a scope approves. scope: "all" | {"items": [ids]} | {"stars": [1, 2]} | {"langs": ["ar"]} |
+    {"kinds": ["photo"]}, each optionally with "exclude": [ids]. A reply flagged needs_manager is only ever approved by
+    naming it in "items": "all", stars and languages never include it."""
+    if isinstance(scope, str):
+        if scope.strip().lower() != 'all':
+            raise GbpError('scope is "all" or {"items" | "stars" | "langs" | "kinds": [...], "exclude": [...]}')
+        scope = {}
+    named = set(scope.get('items') or [])
+    stars = {int(x) for x in scope.get('stars') or []}
+    langs = {str(x).lower() for x in scope.get('langs') or []}
+    kinds = {str(x).lower() for x in scope.get('kinds') or []}
+    exclude = set(scope.get('exclude') or [])
+    every = items(c)
+    unknown = (named | exclude) - {i['id'] for i in every}
+    if unknown:
+        raise GbpError(f'not items of change {c["id"]}: {sorted(unknown)}')
+    out = []
+    for it in every:
+        if named:
+            ok = it['id'] in named
+        else:
+            ok = not it.get('needs_manager')
+            ok = ok and (not stars or it.get('stars') in stars)
+            ok = ok and (not langs or str(it.get('language') or '').lower() in langs)
+            ok = ok and (not kinds or it['kind'] in kinds or it['id'].split(':')[0] in kinds)
+        if ok and it['id'] not in exclude:
+            out.append(it['id'])
+    return out
+
+
+def _drop_path(body, path):
+    parts = path.split('.')
+    stack, d = [], body
+    for p in parts[:-1]:
+        if not isinstance(d, dict) or p not in d:
+            return
+        stack.append((d, p))
+        d = d[p]
+    if isinstance(d, dict):
+        d.pop(parts[-1], None)
+    for parent, key in reversed(stack):
+        if parent[key] == {}:
+            parent.pop(key)
+
+
+def _subset_op(op, keep):
+    import copy
+    op = copy.deepcopy(op)
+    k = op['kind']
+    if k == 'listing':
+        fields = {i.split(':', 1)[1] for i in keep if i.startswith('listing:')}
+        if not fields:
+            return None
+        op['rows'] = [r for r in op['rows'] if LISTING_KEY.get(r[0], r[0]) in fields]
+        op['body'] = {f: v for f, v in op['body'].items() if f in fields}
+        op['params']['updateMask'] = ','.join(m for m in op['params']['updateMask'].split(',')
+                                              if m.split('.')[0] in fields)
+        op['before'] = {f: v for f, v in op['before'].items() if f in fields}
+        return op
+    if k == 'attributes':
+        want = {i.split(':', 1)[1] for i in keep if i.startswith('attribute:')}
+        mask = op['params']['attributeMask'].split(',')
+        pairs = [(m, r) for m, r in zip(mask, op['rows']) if m.split('/')[-1] in want]
+        if not pairs:
+            return None
+        op['rows'] = [r for _, r in pairs]
+        op['params']['attributeMask'] = ','.join(m for m, _ in pairs)
+        op['body']['attributes'] = [a for a in op['body']['attributes'] if a['name'].split('/')[-1] in want]
+        op['before'] = {m.split('/')[-1]: op['before'].get(m.split('/')[-1]) for m, _ in pairs}
+        return op
+    if k == 'lodging':
+        want = {i.split(':', 1)[1] for i in keep if i.startswith('lodging:')}
+        pairs = [(p, r) for p, r in zip(list(op['after']), op['rows']) if p in want]
+        if not pairs:
+            return None
+        for p in list(op['after']):
+            if p not in want:
+                _drop_path(op['body'], p)
+                _drop_path(op['body'], p + 'Exception')
+        op['rows'] = [r for _, r in pairs]
+        op['after'] = {p: op['after'][p] for p, _ in pairs}
+        op['before'] = {p: op['before'][p] for p, _ in pairs}
+        op['params']['updateMask'] = ','.join(m for p, _ in pairs for m in (p, p + 'Exception'))
+        return op
+    return op
+
+
+@_safe
+def subset(change_file, scope, note=''):
+    """After the user approved part of a proposal: a new signed change file with only those items (same before
+    values, nothing re-read). The original is marked "split" so it can't be sent as well. apply() takes the new
+    file with confirm = the new id or the approved (parent) id. note: the user's words."""
+    f = paths.resolve(change_file)
+    if not re.fullmatch(r'gbp-change-\d{8}-[0-9a-f]{8}\.json', f.name):
+        return {'checked': False, 'reason': 'not a gbp_propose change file'}
+    c = json.loads(f.read_text(encoding='utf-8'))
+    if not hmac.compare_digest(str(c.get('mac', '')), _sign(c)):
+        return {'checked': False, 'reason': 'the change file was edited after gbp_propose wrote it; propose again'}
+    if c['status'] != 'proposed':
+        return {'checked': False, 'reason': f"change {c['id']} is {c['status']}"}
+    keep = select(c, scope)
+    every = [i['id'] for i in items(c)]
+    if not keep:
+        return {'checked': False, 'reason': 'the approval covers no item of this change; nothing to send'}
+    if keep == every:
+        return {'checked': True, 'change_id': c['id'], 'change_file': str(f), 'items': keep, 'whole': True,
+                'next': f'The approval covers the whole change: gbp_apply("{f}", confirm="{c["id"]}").'}
+    ops, n = [], Counter()
+    for op in c['ops']:
+        k = op['kind']
+        if k in ('listing', 'attributes', 'lodging'):
+            sub = _subset_op(op, keep)
+        elif k in ('review_reply', 'delete_review_reply'):
+            rv = op.get('review') or {}
+            rid = rv.get('id') or op['url'].rsplit('/reply', 1)[0].rsplit('/', 1)[-1]
+            sub = op if f"{'review' if k == 'review_reply' else 'delete_reply'}:{rid}" in keep else None
+        else:
+            n[k] += 1
+            sub = op if f'{k}:{n[k]}' in keep else None
+        if sub:
+            ops.append(sub)
+    cid = hashlib.sha256(json.dumps([c['location'], ops, c['id']], sort_keys=True, default=str).encode()).hexdigest()[:8]
+    new = {'id': cid, 'parent': c['id'], 'status': 'proposed', 'location': c['location'], 'account': c['account'],
+           'title': c.get('title', ''), 'created': c['created'], 'expires': c['expires'],
+           'allow_risky': c.get('allow_risky', False), 'warnings': c.get('warnings', []), 'ops': ops,
+           'approval': {'scope': scope, 'note': note, 'items': keep,
+                        'at': datetime.now(timezone.utc).isoformat(timespec='seconds')}}
+    new['mac'] = _sign(new)
+    nf = f.parent / f"gbp-change-{c['created'][:10].replace('-', '')}-{cid}.json"
+    nf.write_text(json.dumps(new, indent=1, ensure_ascii=False), encoding='utf-8')
+    preview = _preview(new)
+    nf.with_suffix('.md').write_text(preview, encoding='utf-8')
+    c['status'], c['subset'] = 'split', cid
+    f.write_text(json.dumps(c, indent=1, ensure_ascii=False), encoding='utf-8')     # status is outside the signature
+    return {'checked': True, 'change_id': cid, 'parent': c['id'], 'change_file': str(nf), 'items': keep,
+            'left_out': [i for i in every if i not in keep], 'preview': preview,
+            'next': f'gbp_apply("{nf}", confirm="{cid}") sends only the approved items.'}

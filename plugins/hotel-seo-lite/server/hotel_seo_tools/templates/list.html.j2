@@ -7,7 +7,7 @@
 </head>
 <body>
 <header class="doc-head">
-  <h1>{{ doc.hotel }}: {{ doc.name }} — {{ doc.date }}</h1>
+  <h1>{{ doc.hotel }}: {{ doc.name }}, {{ doc.date }}</h1>
   {% if doc.subtitle %}<p class="sub">{{ doc.subtitle | rich }}</p>{% endif %}
 </header>
 
@@ -18,7 +18,7 @@
   {% if doc.summary.show_header %}<thead><tr>{% for c in doc.summary.columns %}<th>{{ c }}</th>{% endfor %}</tr></thead>{% endif %}
   <tbody>
   {% for row in doc.summary.rows %}
-    <tr>{% for cell in row %}<td class="{{ cell | status_class }}">{{ cell | rich }}</td>{% endfor %}</tr>
+    <tr>{% for cell in row %}<td dir="auto" class="{{ cell | status_class }}">{{ cell | rich }}</td>{% endfor %}</tr>
   {% endfor %}
   {% if doc.summary.finish %}
     <tr class="finish"><td></td><td colspan="{{ doc.summary.columns | length - 1 }}"><strong>Finish:</strong> {{ doc.summary.finish | rich }}</td></tr>
@@ -34,7 +34,7 @@
   <h2><span>What's already working (no action)</span></h2>
   <table class="grid working">
     <thead><tr><th>Item</th><th>Status</th><th>Note</th></tr></thead>
-    <tbody>{% for row in doc.working %}<tr>{% for cell in row %}<td class="{{ cell | status_class }}">{{ cell | rich }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+    <tbody>{% for row in doc.working %}<tr>{% for cell in row %}<td dir="auto" class="{{ cell | status_class }}">{{ cell | rich }}</td>{% endfor %}</tr>{% endfor %}</tbody>
   </table>
 </section>
 {% endif %}
@@ -50,7 +50,7 @@
 </section>
 {% endif %}
 
-{% if doc.intro %}{% for p in doc.intro %}<p>{{ p | rich }}</p>{% endfor %}{% endif %}
+{% if doc.intro %}{% for p in doc.intro %}<p dir="auto">{{ p | rich }}</p>{% endfor %}{% endif %}
 
 {% for s in doc.sections %}
 {% if s.chapter %}

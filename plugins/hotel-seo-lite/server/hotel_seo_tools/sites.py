@@ -7,7 +7,10 @@ The endpoint is the full MCP URL, e.g. https://hotel.com/wp-json/mcp/wp-content.
 host. The file holds passwords: it is never committed, and nothing here ever returns or logs a password.
 
 Read tools can be called directly with `call(site, tool, args)`. Write tools are refused here: they run only through
-execute.py, inside a batch the user approved (see execute.run_batch), via `call(..., _write_ok=True)`.
+onpage/apply.py (on-page apply and undo), inside a change the user approved, via `call(..., _write_ok=True)`.
+On an abilities server, execute-ability counts as a read only when the call names exactly one ability and the server's
+own discover-abilities list declares that ability read-only (annotations readonly / readOnlyHint). Anything else is a
+write.
 """
 import asyncio
 import base64
@@ -157,8 +160,32 @@ def short(tool):
     return re.sub(r'^mcp-adapter-', '', tool or '')
 
 
-def is_read_tool(tool):
+ABILITY_KEYS = ('ability_name', 'ability', 'name')
+
+
+def ability_name(args):
+    """The one ability an execute-ability call runs, or '' when it names none or more than one."""
+    keys = [k for k in (args or {}) if k in ABILITY_KEYS]
+    return str((args or {})[keys[0]]) if len(keys) == 1 else ''
+
+
+def ability_read_only(ability):
+    """True only when an ability (a discover-abilities entry) declares itself read-only."""
+    ann = {}
+    for src in (ability.get('annotations'), (ability.get('meta') or {}).get('annotations'), ability.get('meta')):
+        if isinstance(src, dict):
+            ann.update(src)
+    declared = any(ann.get(k) is True for k in ('readonly', 'readOnly', 'read_only', 'readOnlyHint'))
+    destructive = any(ann.get(k) is True for k in ('destructive', 'destructiveHint'))
+    return declared and not destructive
+
+
+def is_read_tool(tool, args=None):
+    """Name-level check. For execute-ability this is only a first filter: call() also requires the ability to be
+    declared read-only by the server."""
     t = short(tool)
+    if t == 'execute-ability':
+        return bool(ability_name(args))
     return t in READ_NAMES or t.startswith(READ_PREFIXES)
 
 
@@ -256,10 +283,10 @@ def status(site):
 
 
 def call(site, tool, args=None, _write_ok=False):
-    """Call one tool on the site's MCP server. Write tools are refused unless execute.py passes _write_ok."""
-    if not is_read_tool(tool) and not _write_ok:
-        raise PermissionError(f'{short(tool)} changes the site. Writes only run through /hotel-seo execute, inside '
-                              'a batch the user approved.')
+    """Call one tool on the site's MCP server. Write tools are refused unless onpage/apply.py passes _write_ok."""
+    if not is_read_tool(tool, args) and not _write_ok:
+        raise PermissionError(f'{short(tool)} changes the site. Writes only run through /hotel-seo-lite on-page '
+                              'apply, inside a change the user approved.')
 
     async def fn(session):
         listed = await session.list_tools()
@@ -267,6 +294,25 @@ def call(site, tool, args=None, _write_ok=False):
         name = tool if tool in {t.name for t in listed.tools} else by_short.get(short(tool))
         if not name:
             raise LookupError(f'{short(tool)} is not available on this site')
+        if short(name) == 'execute-ability' and not _write_ok:
+            # fail closed: a read through execute-ability needs the server's own read-only declaration
+            disc = by_short.get('discover-abilities')
+            declared = []
+            if disc:
+                import json as _json
+                r = await session.call_tool(disc, {})
+                sc = getattr(r, 'structuredContent', None)
+                if sc is None:
+                    try:
+                        sc = _json.loads('\n'.join(getattr(c, 'text', '') or '' for c in r.content))
+                    except ValueError:
+                        sc = {}
+                declared = sc.get('abilities', []) if isinstance(sc, dict) else sc or []
+            want = ability_name(args)
+            ab = next((a for a in declared if isinstance(a, dict) and (a.get('name') or a.get('id')) == want), None)
+            if not ab or not ability_read_only(ab):
+                raise PermissionError(f'{want or "this ability"} is not declared read-only by the site, so it counts '
+                                      'as a change. Writes only run through /hotel-seo-lite on-page apply.')
         res = await session.call_tool(name, args or {})
         parts = [getattr(c, 'text', None) or str(c) for c in res.content]
         return {'is_error': bool(res.isError), 'structured': getattr(res, 'structuredContent', None),
