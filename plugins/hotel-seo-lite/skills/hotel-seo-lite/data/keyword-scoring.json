@@ -1,0 +1,26 @@
+{
+ "note": "Keyword scoring for /hotel-seo-lite keywords. score = volume_factor x relevance_factor x win_factor; volume_factor = log10(volume + volume_offset). Change the weights here, not in code.",
+ "volume_offset": 10,
+ "seasonal_peak_months": 3,
+ "relevance_factor": {"3": 1.0, "2": 0.6, "1": 0.25, "0": 0.0},
+ "win_factor": {
+  "must_win_types": ["brand", "brand-intent"],
+  "must_win": 1.0,
+  "position_bands": [
+   {"from": 1, "to": 3, "factor": 0.5, "label": "protect"},
+   {"from": 4, "to": 20, "factor": 1.0, "label": "close to page one"},
+   {"from": 21, "to": 50, "factor": 0.7, "label": "ranking, far from page one"}
+  ],
+  "not_ranking": {"landmark": 0.6, "feature": 0.6, "room-offer": 0.6, "question": 0.6, "seasonal": 0.5,
+                  "generic": 0.15},
+  "ota_heavy_share": 0.7,
+  "ota_heavy_multiplier": 0.5
+ },
+ "priority_percentiles": {"high": 0.2, "medium": 0.6},
+ "candidates_cap": 1500,
+ "cache_days": 30,
+ "ideas_per_call": 500,
+ "conflict": {"min_impressions": 20, "min_share": 0.2},
+ "tracked": {"min": 15, "max": 30},
+ "seasonal_peak_ratio": 1.5
+}

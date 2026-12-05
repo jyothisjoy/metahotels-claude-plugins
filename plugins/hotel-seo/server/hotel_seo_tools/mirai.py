@@ -507,7 +507,7 @@ def login():
         raise SystemExit(f'Nothing saved: {detail}. Check the login and password and run this again.')
     print(detail)
     paths.HOME.mkdir(parents=True, exist_ok=True)
-    CREDS.write_text(json.dumps({'login': user, 'password': pw}), encoding='utf-8')
+    paths.write_private(CREDS, json.dumps({'login': user, 'password': pw}))
     try:
         CREDS.chmod(0o600)
     except OSError:

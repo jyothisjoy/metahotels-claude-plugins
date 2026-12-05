@@ -97,3 +97,20 @@ def owner_dir(out_dir):
         if c.name == 'Reports':
             return c.parent
     return p.parent
+
+
+def write_private(path, text):
+    """Write a credential file readable by this user only (0600; its folder 0700). On Windows the file
+    inherits the user-profile ACL, which already keeps other users out."""
+    import stat
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if os.name != 'nt':
+        os.chmod(path.parent, stat.S_IRWXU)
+    tmp = path.with_name(path.name + '.tmp')
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, 'w', encoding='utf-8') as f:
+        f.write(text)
+    os.replace(tmp, path)
+    if os.name != 'nt':
+        os.chmod(path, stat.S_IRUSR | stat.S_IWUSR)

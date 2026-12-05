@@ -18,6 +18,11 @@ Mirai, booking engine and Booking.com data.
 
 The same `metahotels` marketplace also lists **metahotels-optimize** (the site performance pass; its code lives in `plugins/metahotels-optimize` of this repo): `/plugin install metahotels-optimize@metahotels`, then `/metahotels-optimize:optimize --init`.
 
+It also lists **hotel-seo-lite** (`plugins/hotel-seo-lite`): the lean base for site set-up per hotel and language,
+keyword research, titles and image descriptions in every language, and Google Business Profile and review replies,
+each with a proposal to approve. `/plugin install hotel-seo-lite@metahotels`, then `/hotel-seo-lite init` and
+`/hotel-seo-lite guide`. See [its README](plugins/hotel-seo-lite/README.md).
+
 **Repo renamed** (Nov 2026): `jyothisjoy/metahotels-seo` is now `jyothisjoy/metahotels-claude-plugins`. GitHub
 redirects the old name, so existing installs keep updating; to switch for good, run
 `/plugin marketplace remove metahotels`, then `/plugin marketplace add jyothisjoy/metahotels-claude-plugins` and

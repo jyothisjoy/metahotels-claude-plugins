@@ -221,7 +221,7 @@ def login():
     if 'AccountName=' not in conn:
         raise SystemExit('That does not look like an Azure storage connection string; nothing saved.')
     paths.HOME.mkdir(parents=True, exist_ok=True)
-    CONFIG.write_text(json.dumps({'connection_string': conn, 'container': container or 'granules'}, indent=2))
+    paths.write_private(CONFIG, json.dumps({'connection_string': conn, 'container': container or 'granules'}, indent=2))
     try:
         CONFIG.chmod(0o600)
     except OSError:

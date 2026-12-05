@@ -23,3 +23,7 @@ sites.csv
 # OS
 .DS_Store
 Thumbs.db
+
+# Google OAuth client (distributed out of band, never in git)
+client_secret.json
+*.tmp
