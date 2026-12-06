@@ -8,7 +8,18 @@
 
 Activities, each with its own reference file:
 - `titles`: page titles and meta descriptions (`references/on-page-titles.md`);
-- `alt-text`: image descriptions (`references/on-page-alt-text.md`).
+- `alt-text`: image descriptions (`references/on-page-alt-text.md`);
+- `schema`: structured data, the JSON-LD Google reads (`references/on-page-schema.md`);
+- `hreflang`: language setup, the links between language versions (`references/on-page-hreflang.md`);
+- `indexing`: what Google should and should not index (`references/on-page-indexing.md`);
+- `internal-links`: links between the site's pages (`references/on-page-internal-links.md`);
+- `headings`: the H1 to H6 of each page (`references/on-page-headings.md`);
+- `rooms`: the room pages (`references/on-page-rooms.md`);
+- `faq`: questions guests ask (`references/on-page-faq.md`);
+- `location`: getting here and what is nearby (`references/on-page-location.md`);
+- `freshness`: text that goes out of date (`references/on-page-freshness.md`);
+- `nap`: name, address and phone, the same everywhere (`references/on-page-nap.md`);
+- `booking`: the path to booking (`references/on-page-booking.md`).
 
 - The default step is `check`.
 - The default scope is **every hotel × every language** in `site.json`. `--hotel`, `--lang` and `--pages /rooms/`

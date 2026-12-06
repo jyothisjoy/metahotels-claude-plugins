@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 from importlib import import_module
 from typing import Callable
 
-MODULES = ('titles', 'alt_text')
+MODULES = ('titles', 'alt_text', 'schema', 'hreflang', 'indexing', 'internal_links', 'headings', 'rooms', 'faq', 'location', 'freshness', 'nap', 'booking')
 REGISTRY = {}
 
 
@@ -67,7 +67,7 @@ def register(a):
 
 
 def get(name):
-    if not REGISTRY:
+    if name not in REGISTRY or not REGISTRY:
         for m in MODULES:
             import_module(f'{__name__}.{m}')
     if name not in REGISTRY:

@@ -27,7 +27,7 @@ BLOCKS = ('p', 'ol', 'ul', 'table', 'code', 'warning', 'note', 'paste', 'h3', 'f
 TITLES = ('Audit Report', 'Build Plan', 'Web Team List', 'Group Summary', 'Execute Report', 'Re-check',
           'Monthly Report', 'Group Monthly Summary', 'Agency Fix List', 'Keyword Research', 'Group Keyword Summary',
           'On-page Proposal', 'On-page Report', 'Business Profile Proposal', 'Business Profile Summary',
-          'Review Insights')
+          'Review Insights', 'SEO Report')
 MONTHLY = ('Monthly Report', 'Group Monthly Summary')   # client look: monthly.html.j2
 DEFAULT_COLUMNS = ['#', 'Task', 'Time']
 DEFAULT_FOOTER = ('**When done:** purge the page cache and tell MetaHotels what changed. Every finding is re-checked '

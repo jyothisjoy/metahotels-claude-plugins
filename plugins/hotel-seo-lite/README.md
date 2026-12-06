@@ -59,10 +59,12 @@ You need access to the private repo and a GitHub login on your computer (see "Be
 /hotel-seo-lite on-page alt-text rosehotelsgroup.com propose --hotel rose-park --lang ar
 /hotel-seo-lite gbp optimize rosehotelsgroup.com         Business Profile scorecard
 /hotel-seo-lite gbp reviews rosehotelsgroup.com draft --since 30
+/hotel-seo-lite report rosehotelsgroup.com               the final report for the hotel
 ```
 
 The usual order: `init` once per computer, `initiate-seo` once per site, then `keywords`, then `on-page titles` and
-`on-page alt-text`. `gbp optimize` and `gbp reviews` can run any time after `initiate-seo`.
+`on-page alt-text`. `gbp optimize` and `gbp reviews` can run any time after `initiate-seo`. `report` makes the
+final report for the hotel at the end.
 
 ## Commands
 
@@ -109,10 +111,32 @@ the proposal is skipped, never overwritten. Writes go in batches of 10, with the
 - **titles:** SEO titles (width measured in pixels, as Google cuts them) and meta descriptions, with the page's
   keyword from the keyword map. Pages already at position 1 to 3 are kept.
 - **alt-text:** image descriptions, in the page's language. Claude looks at every image before describing it.
+- **schema:** structured data (JSON-LD) for the hotel, rooms, restaurants and FAQ, built from the Business Profile
+  and confirmed facts only, added to each page as its own snippet.
+- **hreflang:** the language setup: checks that each page's language versions point to each other, and links
+  them through the language plugin. Plugin and theme settings become web-team tasks with the steps.
+- **indexing:** which pages Google may show: junk pages open to search, important pages hidden, the sitemap,
+  broken pages and redirect chains. A page guests search for is never proposed for noindex.
+- **internal-links:** orphan pages, pages too many clicks from home, links to the wrong language, to redirects
+  or errors, and vague link text. New links are made from phrases already on the page, word for word.
+- **headings:** a missing, repeated or duplicated main heading (H1), headings without the keyword or in the
+  wrong language, skipped levels and theme banners marked as headings. Heading text is rewritten in each language.
+- **rooms:** thin or copied room text, missing size, beds, guests or view, no booking button, too few photos and
+  rooms missing in a language. New text uses only facts from the site and the hotel facts, and is saved as a draft.
+- **faq:** hotels with no FAQ in a language, answers with prices or dates, and question keywords with no answer.
+  New questions come from keywords, review topics and the usual hotel topics; answers from facts only, saved as a draft.
+- **location:** no section on getting here and what is nearby, no map or address, landmarks guests search for
+  not mentioned, and distances the hotel never confirmed. Nearby places come from OpenStreetMap.
+- **freshness:** offers and events that are over, past years, prices and discounts in the text, "new" pages
+  over a year old, and seasonal pages to update before their peak. An ended offer is unpublished and redirected.
+- **nap:** the hotel's name, address and phone against its Business Profile on every page and in its structured
+  data, however the phone is written; phone links that phones cannot dial.
+- **booking:** pages without a booking button, booking links in the wrong language or for another hotel, no
+  tap-to-call or WhatsApp, and booking clicks not counted as a GA4 key event.
 - **status &lt;domain&gt;:** per hotel and language, the last checks, open problems, and changes proposed, applied and
   live.
 
-Documents: "On-page Titles" and "On-page Alt Text" PDF and XLSX in `<domain>/onpage/<activity>/<date>/`.
+Documents: "On-page Titles", "On-page Alt Text", "On-page Schema", "On-page Hreflang", "On-page Indexing", "On-page Internal Links", "On-page Headings", "On-page Rooms", "On-page FAQ", "On-page Location", "On-page Freshness", "On-page NAP" and "On-page Booking" PDF and XLSX in `<domain>/onpage/<activity>/<date>/`.
 
 ### gbp optimize &lt;domain&gt; [check | propose | apply &lt;change-id&gt; | verify] [--hotel &lt;slug&gt;]
 For each hotel linked to its Business Profile:
@@ -143,6 +167,13 @@ For each hotel linked to its Business Profile:
 Set each hotel's sign-off and complaint contact first, with `/hotel-seo-lite site <domain>`. Claude can also set up a
 weekly task that drafts new replies every Monday and stops before sending.
 
+### report &lt;domain&gt; [--hotel &lt;slug&gt;]
+The final report for the hotel, from the results the other commands saved (nothing is fetched again and nothing
+changes): at a glance per hotel and language, then per hotel what changed on the site, the problems still open
+with what to do and who does it, keywords, the Business Profile scorecard and reviews; then the proposals waiting
+for approval (out-of-date ones marked "do not approve") and what was not checked. "SEO Report" PDF and XLSX in
+`<domain>/report/`.
+
 ## Approvals
 
 - A proposal shows a change id (for example `739087b5`). Read the PDF, then approve in your **next** message:
@@ -165,6 +196,7 @@ weekly task that drafts new replies every Monday and stops before sending.
     snapshot-<date>/                   Search Console, GA4, URL Inspection, Business Profile, places
     keyword-research-<date>/           keyword PDFs, XLSX, keyword-research.json
     onpage/<activity>/<date>/          check, drafts, change files, PDF and XLSX, batches for undo
+    report/                            the final SEO Report PDF and XLSX
     hotels/<slug>/                     per hotel in a group (a single hotel uses <domain>/ itself):
       keywords/<lang-CC>/              seeds, volumes, labels, scores
       keyword-map.csv, tracked.json

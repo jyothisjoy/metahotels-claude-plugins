@@ -252,6 +252,39 @@
      "name": "(purge|clear|flush).*cache"
     }
    ]
+  },
+  "find_text": {
+   "kind": "read",
+   "patterns": [
+    {
+     "name": "^find-text$"
+    },
+    {
+     "name": "(find|search).*text",
+     "desc": "text",
+     "schema_any": [
+      "find",
+      "text",
+      "query"
+     ]
+    }
+   ]
+  },
+  "create_post": {
+   "kind": "write",
+   "patterns": [
+    {
+     "name": "^create-post$",
+     "schema_any": [
+      "post_type"
+     ]
+    },
+    {
+     "name": "(create|add|insert).*(post|page)$",
+     "desc": "post|page",
+     "not_name": "translation|menu|term|user"
+    }
+   ]
   }
  },
  "fields": {
@@ -320,6 +353,14 @@
    "alt_text",
    "alt",
    "alternative_text"
+  ],
+  "write_robots": [
+   "robots",
+   "meta_robots"
+  ],
+  "write_canonical": [
+   "canonical_url",
+   "canonical"
   ]
  },
  "observed": {
@@ -341,7 +382,9 @@
    "list_redirects": "redirects-list",
    "write_redirect": "redirects-create",
    "set_status": "set-post-status",
-   "purge_cache": "purge-cache"
+   "purge_cache": "purge-cache",
+   "find_text": "find-text",
+   "create_post": "create-post"
   }
  }
 }
