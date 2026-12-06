@@ -16,7 +16,8 @@ from .. import group, markets, paths, sites
 CACHE_DAYS = 7
 OPERATIONS = ('read_page', 'list_pages', 'read_seo_meta', 'write_seo_meta', 'read_media', 'write_media_alt',
               'read_schema', 'write_schema', 'read_content', 'write_content', 'list_translations',
-              'link_translations', 'list_redirects', 'write_redirect', 'set_status', 'purge_cache', 'resolve_url')
+              'link_translations', 'list_redirects', 'write_redirect', 'set_status', 'purge_cache', 'resolve_url',
+              'find_text', 'create_post')
 
 
 def rules():
@@ -88,7 +89,8 @@ def map_operations(tool_list, cfg=None, via_ability=None):
         top, item, batch_key = _props(hit.get('input_schema'))
         present = item if batch_key else top
         fields = {}
-        for f in ('post_id', 'write_title', 'write_description', 'attachment_id', 'write_alt'):
+        for f in ('post_id', 'write_title', 'write_description', 'attachment_id', 'write_alt', 'write_robots',
+                  'write_canonical'):
             k = _first(cfg['fields'][f], present)
             if k:
                 fields[f] = k
@@ -104,8 +106,7 @@ def map_operations(tool_list, cfg=None, via_ability=None):
         if op == 'write_media_alt' and not ({'write_alt', 'attachment_id'} <= set(fields)):
             entry = {'status': 'unsupported', 'kind': 'write',
                      'reason': f'{hit["short"]} has no alt text or attachment id field in its input'}
-        if op == 'read_media':
-            entry['params'] = sorted(top)
+        entry['params'] = sorted(top)
         out[op] = entry
     return out
 

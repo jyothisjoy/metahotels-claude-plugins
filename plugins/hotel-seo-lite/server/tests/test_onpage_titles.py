@@ -266,7 +266,7 @@ def test_capability_mapping(site, wp, style):
     if style == 'adapter':
         assert ops['write_seo_meta']['short'] == 'seo-update-posts' and ops['write_seo_meta']['style'] == 'batch'
         assert ops['write_seo_meta']['fields'] == {'post_id': 'post_id', 'write_title': 'title',
-                                                   'write_description': 'description'}
+                                                   'write_description': 'description', 'write_robots': 'robots'}
         assert ops['purge_cache']['short'] == 'purge-cache' and c['seo_plugin'] == 'Rank Math'
         assert c['title_templates']['by_type']['page'] == '%title% %sep% %sitename%'
         assert ops['read_schema']['status'] == 'unsupported' and 'read schema' in ops['read_schema']['reason']

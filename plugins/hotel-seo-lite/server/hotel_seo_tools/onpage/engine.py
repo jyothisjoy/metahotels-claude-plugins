@@ -67,6 +67,8 @@ def check(domain, activity, hotel=None, lang=None, pages=None, live=True):
     act = activities.get(activity)
     caps = _caps(domain, act) if live else None
     plist, warns = context.pages(domain, hotel, lang, pages, caps, live)
+    if not act.needs_keywords:          # keyword warnings mean nothing to an activity that uses no keywords
+        warns = [w for w in warns if not w.startswith('Keyword research not run') and 'has no market' not in w]
     if not plist:
         raise ValueError('no pages in this scope (check --hotel / --lang / --pages against site.json)')
     ctx = Ctx(domain, caps, plist, warns)
@@ -88,6 +90,8 @@ def check(domain, activity, hotel=None, lang=None, pages=None, live=True):
             if lacking and not (lang and lang not in lacking):
                 missing.append({'hotel': h, 'cluster': cl, 'url': page['url'], 'page_type': page['page_type'],
                                 'missing': lacking})
+    missing += [m for m in res.get('missing_translations') or [] if m not in missing]   # e.g. untranslated pages
+    warns = list(warns) + [w for w in res.get('warnings') or [] if w not in warns]       # the activity's own
     run = changes.run_dir(domain, activity)
     unsupported = {op: (caps or {}).get('operations', {}).get(op, {}).get('reason', 'not checked')
                    for op in act.operations if not caps or not capabilities.supported(caps, op)}
