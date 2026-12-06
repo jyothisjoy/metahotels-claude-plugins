@@ -59,10 +59,12 @@ You need access to the private repo and a GitHub login on your computer (see "Be
 /hotel-seo-lite on-page alt-text rosehotelsgroup.com propose --hotel rose-park --lang ar
 /hotel-seo-lite gbp optimize rosehotelsgroup.com         Business Profile scorecard
 /hotel-seo-lite gbp reviews rosehotelsgroup.com draft --since 30
+/hotel-seo-lite report rosehotelsgroup.com               the final report for the hotel
 ```
 
 The usual order: `init` once per computer, `initiate-seo` once per site, then `keywords`, then `on-page titles` and
-`on-page alt-text`. `gbp optimize` and `gbp reviews` can run any time after `initiate-seo`.
+`on-page alt-text`. `gbp optimize` and `gbp reviews` can run any time after `initiate-seo`. `report` makes the
+final report for the hotel at the end.
 
 ## Commands
 
@@ -165,6 +167,13 @@ For each hotel linked to its Business Profile:
 Set each hotel's sign-off and complaint contact first, with `/hotel-seo-lite site <domain>`. Claude can also set up a
 weekly task that drafts new replies every Monday and stops before sending.
 
+### report &lt;domain&gt; [--hotel &lt;slug&gt;]
+The final report for the hotel, from the results the other commands saved (nothing is fetched again and nothing
+changes): at a glance per hotel and language, then per hotel what changed on the site, the problems still open
+with what to do and who does it, keywords, the Business Profile scorecard and reviews; then the proposals waiting
+for approval (out-of-date ones marked "do not approve") and what was not checked. "SEO Report" PDF and XLSX in
+`<domain>/report/`.
+
 ## Approvals
 
 - A proposal shows a change id (for example `739087b5`). Read the PDF, then approve in your **next** message:
@@ -187,6 +196,7 @@ weekly task that drafts new replies every Monday and stops before sending.
     snapshot-<date>/                   Search Console, GA4, URL Inspection, Business Profile, places
     keyword-research-<date>/           keyword PDFs, XLSX, keyword-research.json
     onpage/<activity>/<date>/          check, drafts, change files, PDF and XLSX, batches for undo
+    report/                            the final SEO Report PDF and XLSX
     hotels/<slug>/                     per hotel in a group (a single hotel uses <domain>/ itself):
       keywords/<lang-CC>/              seeds, volumes, labels, scores
       keyword-map.csv, tracked.json

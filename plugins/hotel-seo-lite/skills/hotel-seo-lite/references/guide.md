@@ -11,9 +11,11 @@ what it means, British spelling, no em dashes.
 Show these four parts, in this order, then ask what they would like to do.
 
 **What it does (two sentences).** hotel-seo-lite sets up a hotel website once (its hotels, languages and the
-countries guests come from), then does keyword research, fixes page titles, meta descriptions and image
-descriptions in every language, and improves each hotel's Google Business Profile and its review replies. Nothing
-is written to a website or sent to Google until you approve it in a later message.
+countries guests come from), then does keyword research, checks and fixes the pages in every language (titles and descriptions, images,
+structured data, language setup, indexing, links, headings, room pages, FAQs, location, out-of-date text, name,
+address and phone, and the path to booking), improves each hotel's Google Business Profile and its review replies,
+and ends with a final report. Nothing is written to a website or sent to Google until you approve it in a later
+message.
 
 **The commands, in the order you usually need them.** Show the "Commands" table below as it is.
 
@@ -32,14 +34,16 @@ command. A site folder is any folder with a `site.json`. Look for:
 | crawl | `crawl-<date>/` |
 | initiate-seo | `site.json` and `snapshot-<date>/` |
 | keywords | `keyword-research-<date>/` |
-| on-page titles / alt-text | `onpage/titles/<date>/`, `onpage/alt-text/<date>/` |
+| on-page (each activity) | `onpage/<activity>/<date>/` with a `check.json` (titles, alt-text, schema, hreflang, indexing, internal-links, headings, rooms, faq, location, freshness, nap, booking) |
 | gbp optimize | `gbp/optimize/<date>/` (in a group: `hotels/<slug>/gbp/optimize/<date>/`) |
 | gbp reviews | `gbp/reviews/<date>/` (in a group: `hotels/<slug>/gbp/reviews/<date>/`) |
+| report | `report/SEO Report - <name> - <date>.pdf` |
 
 Give the latest date for each. Name proposals still waiting for an approval: an on-page `change-<id>.json` with
 status "proposed", or a Business Profile `gbp-change-<date>-<id>.json` with no apply after it. Business Profile
-proposals expire 24 hours after they are made; after that, propose again. Suggest the first step that is missing, in the order of the
-table. If there is no site folder yet, suggest `/hotel-seo-lite init --check`, then
+proposals expire 24 hours after they are made; after that, propose again. For on-page, list the activities checked and the ones not yet
+checked. Suggest the first step that is missing, in the order of the table; when most of the work is done, suggest
+`/hotel-seo-lite report <domain>`. If there is no site folder yet, suggest `/hotel-seo-lite init --check`, then
 `/hotel-seo-lite initiate-seo <domain>`. Without file tools (desktop chat), skip this part.
 
 ## 2. A command name: how that command works
@@ -88,6 +92,7 @@ rather than guess.
 | `on-page status <domain>` | Per hotel and language: last checks, open problems, changes proposed, applied and live. | an on-page check | 1 min | no |
 | `gbp optimize <domain>` | Scores each hotel's Google Business Profile in 10 areas and proposes fixes (website link, description, categories, amenities, photos, a 4-week post plan). | initiate-seo and a linked profile | check 2-5 min, propose 15-30 min | yes, before anything is sent to Google |
 | `gbp reviews <domain>` | Drafts replies to Google reviews in each guest's language, makes a sheet the hotel can edit, sends after approval, and writes a monthly Review Insights summary. | a linked profile | 10-30 min | yes, before any reply is sent |
+| `report <domain>` | The final report for the hotel: what changed on the site, what is still open and who fixes it, keywords, Business Profile and reviews, proposals waiting for approval. From the saved results; changes nothing. | on-page checks, keywords, gbp optimize (whatever has run) | 1 min | no |
 | `guide [<command>]` | This help. | nothing | instant | no |
 
 Every command is typed as `/hotel-seo-lite <command>`. Steps of the commands that change something:
@@ -102,6 +107,7 @@ Every command is typed as `/hotel-seo-lite <command>`. Steps of the commands tha
 4. `/hotel-seo-lite on-page titles <domain>`, then `alt-text`, `schema`, `hreflang`, `indexing`, `internal-links`, `headings`, `rooms`, `faq`, `location`, `freshness`, `nap` and `booking` the same way.
 5. `/hotel-seo-lite gbp optimize <domain>` and `/hotel-seo-lite gbp reviews <domain>`: any time after step 2.
    Set each hotel's review sign-off first (`/hotel-seo-lite site <domain>`).
+6. `/hotel-seo-lite report <domain>`: the final report for the hotel, after a round of work.
 
 ## Approving a change (the same for every command)
 
@@ -126,4 +132,7 @@ Every command is typed as `/hotel-seo-lite <command>`. Steps of the commands tha
   the hotel to add metahotels.m@gmail.com as a manager.
 - **"The change isn't live yet."** Website: purge the cache, then `verify`. Business Profile: Google reviews edits;
   `verify` the next day and again after 7 days.
+- **"Should I approve this old proposal?"** Not if a newer check no longer finds its problems: `report` marks
+  such proposals "out of date: do not approve". Run the check and propose again.
+- **"I need one document for the hotel."** `/hotel-seo-lite report <domain>` (or `--hotel <slug>` for one hotel).
 - **"It found the wrong hotels."** Correct them with `/hotel-seo-lite site <domain>`.

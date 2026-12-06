@@ -1,6 +1,6 @@
 ---
 name: hotel-seo-lite
-description: MetaHotels hotel SEO base. Use when the user runs /hotel-seo-lite (init, crawl, initiate-seo, site, keywords, on-page, gbp optimize, gbp reviews, guide, help), asks how to use the plugin or what to run next, wants this machine set up or health-checked, a hotel site crawled, its hotels, languages and source markets set up or corrected, keyword research per hotel and market (keyword map, PDF and spreadsheet), page titles, meta descriptions or image alt text checked, rewritten in every language, approved and written through the site's WordPress MCP, a hotel's Google Business Profile scored and improved with a proposal to approve, Google review replies drafted in each guest's language or a review insights summary, or data from Search Console, GA4, Keyword Planner, Bing, Serper, nearby places, Business Profile or a site's WordPress MCP.
+description: MetaHotels hotel SEO base. Use when the user runs /hotel-seo-lite (init, crawl, initiate-seo, site, keywords, on-page, gbp optimize, gbp reviews, report, guide, help), asks how to use the plugin or what to run next, wants this machine set up or health-checked, a hotel site crawled, its hotels, languages and source markets set up or corrected, keyword research per hotel and market (keyword map, PDF and spreadsheet), page titles, meta descriptions or image alt text checked, rewritten in every language, approved and written through the site's WordPress MCP, a hotel's Google Business Profile scored and improved with a proposal to approve, Google review replies drafted in each guest's language or a review insights summary, a final report for the hotel, or data from Search Console, GA4, Keyword Planner, Bing, Serper, nearby places, Business Profile or a site's WordPress MCP.
 ---
 
 # hotel-seo-lite
@@ -25,6 +25,7 @@ Read `references/<command>.md` before running a command, and follow it step by s
 | `/hotel-seo-lite on-page status <domain>` | Per hotel × language: last checks, open problems, changes proposed / applied / live, and how many main searches are in their page's title. | `references/on-page.md` |
 | `/hotel-seo-lite gbp optimize <domain> [check\|propose\|apply <change-id>\|verify] [--hotel <slug>]` | Business Profile per linked hotel: a 10-area scorecard, then a proposal (website link with UTM, description, categories, amenities, reservations link, photos from the hotel's own site, a 4-week post plan) as "Business Profile Proposal" PDF + XLSX; locked fields become manual tasks; apply all or some rows after approval in a later message; verify the next day and after 7 days. | `references/gbp-optimize.md` |
 | `/hotel-seo-lite gbp reviews <domain> [draft\|sheet\|import <xlsx>\|propose\|apply <change-id>\|insights] [--hotel <slug>] [--since <days>] [--stars 1-5]` | Google review replies in each guest's language and dialect, signed off per hotel, linted; a Review Replies sheet for the hotel; proposals with needs-manager replies kept apart; sending after approval in a later message; "Review Insights" PDF + XLSX with hand-offs. | `references/gbp-reviews.md` |
+| `/hotel-seo-lite report <domain> [--hotel <slug>]` | The final report for the hotel from the saved results: changes made and seen live, problems still open and who fixes them, keywords, Business Profile, reviews, proposals waiting (out-of-date ones marked), what was not checked. "SEO Report" PDF + XLSX. Read only. | `references/report.md` |
 | `/hotel-seo-lite guide [<command> \| <question>]` (also `help`) | How to use the plugin: what each command does, the usual order, how approvals work, and where each site in the work folder is up to. Read only. | `references/guide.md` |
 
 No argument: follow `references/guide.md` part 1 (the overview and where each site is up to), then ask what they
@@ -60,6 +61,7 @@ want. Any other request: use the tools below directly.
   `onpage_image` (alt-text: download an image to look at), `onpage_propose`, `onpage_approve` (only after the user's approval message), `onpage_apply` (job,
   `confirm=<change id>`), `onpage_verify` (job), `onpage_undo` (job, `confirm=<batch id>`), `onpage_document`,
   `onpage_status`.
+- **Report:** `site_report` (the final report; reads saved files only).
 - **Google:** `index_status` (URL Inspection), `keyword_ideas`, `keyword_volumes`; Search Console queries and GA4
   reports come from the separate **hotel-seo-lite-gsc** and **hotel-seo-lite-ga4** servers.
 - **Other APIs:** `bing_report`, `serp_check` (call with `confirm=false` first, show the credit count, then

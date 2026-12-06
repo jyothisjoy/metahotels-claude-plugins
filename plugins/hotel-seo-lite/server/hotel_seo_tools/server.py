@@ -920,6 +920,16 @@ def onpage_status(domain: str) -> dict:
     return _op(_off_loop, engine.status, domain)
 
 
+@mcp.tool()
+def site_report(domain: str, hotel: str = '') -> dict:
+    """/hotel-seo-lite report: the final report for the hotel (or the group, or one hotel with hotel=<slug>) from the
+    results the other commands saved: changes made and seen live, problems still open and who fixes them, keywords,
+    Business Profile scorecard, reviews, proposals waiting for approval, what was not checked. PDF + XLSX in
+    <domain>/report/. Reads only saved files: no Google, Serper or WordPress calls."""
+    from . import final_report
+    return _op(_off_loop, final_report.build, domain, hotel or None)
+
+
 def main():
     mcp.run()
 
