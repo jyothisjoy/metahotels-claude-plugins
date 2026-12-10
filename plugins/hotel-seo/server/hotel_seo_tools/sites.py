@@ -15,6 +15,7 @@ import csv
 import io
 import os
 import re
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -182,9 +183,18 @@ def _leaf(e):
 
 
 def _run(coro):
-    # Called from worker threads (server._off_loop), so a fresh event loop is fine.
+    # A tool handler may call in on the MCP server's own loop thread (no _off_loop), where asyncio.run() refuses to
+    # start; then the coroutine gets a fresh loop on a worker thread instead.
     try:
-        return asyncio.run(coro)
+        asyncio.get_running_loop()
+    except RuntimeError:
+        runner = asyncio.run
+    else:
+        def runner(c):
+            with ThreadPoolExecutor(max_workers=1) as ex:
+                return ex.submit(asyncio.run, c).result()
+    try:
+        return runner(coro)
     except BaseExceptionGroup as g:
         raise _leaf(g) from None
 
