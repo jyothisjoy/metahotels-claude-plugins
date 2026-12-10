@@ -461,8 +461,12 @@ def _find(caps, text, post_id, mode=''):
 
 
 def _redirect_target(caps, source):
+    """The target of the plain rule whose source is exactly this path ('' when there is none). redirects-list
+    filters by "source contains", so the rows are compared here."""
     res = capabilities.read_call(caps, 'list_redirects', {'source': source})
-    for r in _rows(res):
+    st = (res or {}).get('structured')
+    rows = st['redirects'] if isinstance(st, dict) and isinstance(st.get('redirects'), list) else _rows(res)
+    for r in rows:
         if str(r.get('source', '')).rstrip('/') == source.rstrip('/'):
             return str(r.get('target') or '')
     return ''

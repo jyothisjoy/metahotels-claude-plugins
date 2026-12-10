@@ -8,17 +8,13 @@ Console data of the snapshot:
 - important pages set to noindex (a page type that matters, keywords in the map, Search Console clicks or
   impressions) (fix: index, follow), or blocked by robots.txt (a robots.txt edit, by hand);
 - indexable pages missing from the sitemap, and noindex pages listed in it (one finding per hotel x language);
-- pages that return an error but are linked from the site or seen in Search Console (fix: a 301 to the closest live
-  page in the same language);
-- redirect chains and loops (fix: the first redirect points straight to the final page);
 - http / https / www / no-trailing-slash versions of the home page that do not redirect to the site's address;
 - URL Inspection results of the snapshot (Google crawled but did not index, chose another canonical, soft 404...).
 A page that owns keywords in the keyword map or has Search Console clicks is never proposed for noindex.
+Broken pages and redirect chains are the redirections activity's (onpage/activities/redirections.py).
 
-draft: the code decides each fix; Claude explains it ("why"), may choose another redirect target in the same
-language ({"finding", "target", "why"}), or skips it with a reason.
-apply: robots meta through the SEO fields, redirects through the redirect tools; robots.txt, sitemap and server
-settings are web-team tasks.
+draft: the code decides each fix; Claude explains it ("why") or skips it with a reason.
+apply: robots meta through the SEO fields; robots.txt, sitemap and server settings are web-team tasks.
 """
 import json
 import re
@@ -30,7 +26,7 @@ from urllib.parse import urlparse, parse_qs
 from ... import group, languages, paths
 from ... import indexing as gsc_index
 from ... import keyword_research as kr
-from .. import capabilities, context
+from .. import capabilities
 from . import Activity, common, register
 
 NAME = 'indexing'
@@ -63,14 +59,11 @@ PLAIN = {
     'idx_robots_blocked': 'An important page is blocked by robots.txt',
     'idx_not_in_sitemap': 'Pages missing from the sitemap',
     'idx_sitemap_noindex': 'The sitemap lists pages that are hidden from Google',
-    'idx_broken_linked': 'A broken page is still linked or seen by Google',
-    'idx_redirect_chain': 'A redirect goes through more than one step',
     'idx_duplicate_host': 'Another version of the site address does not redirect',
     'idx_google_not_indexed': 'Google has not indexed an important page'}
 RULES = ('The code has decided every fix (worklist "suggested" and "manual"). Send {"finding": <id>, "accept": '
          'true, "why": "..."}: one or two plain English sentences for the hotel saying what goes wrong and what the '
-         'fix does. For a broken page you may choose another redirect target, a live page in the same language: '
-         '{"finding": <id>, "target": "<url>", "why": "..."}. Never noindex a page that guests search for. Leave a '
+         'fix does. Never noindex a page that guests search for. Leave a '
          'finding as it is with {"finding": <id>, "skip": true, "reason": "..."}.')
 
 STEPS = {
@@ -82,8 +75,6 @@ STEPS = {
     'sitemap_noindex': ('{n} in the sitemap set to noindex, for example {ex}. Take them out of the sitemap '
                         '(the SEO plugin does this when the page is noindex through its own field) or make them '
                         'indexable'),
-    'chain': 'change the redirect from {src} so it goes straight to {final} (now {hops} steps)',
-    'loop': 'the redirects from {src} go round in a loop: change one of them to point to a live page',
     'host': ('{variant} answers with {got} instead of a permanent (301) redirect to {site}: set it in the hosting, '
              'Cloudflare or the .htaccess file'),
     'google': ('{why}. Improve the page (more unique text, links from other pages), then ask Google to index it '
@@ -169,62 +160,18 @@ def _mapped(ctx, slug):
     return {r['target_page'] for r in ctx.map_rows(slug) if r.get('action') != 'merge'}
 
 
-def _final(recs, url, limit=10):
-    """[url, hop, hop, ...] following the crawl's redirects; a repeated URL ends it (a loop)."""
-    seen = [url]
-    cur = url
-    for _ in range(limit):
-        r = recs.get(cur) or {}
-        nxt = ''
-        for h in r.get('redirects') or []:
-            if h.get('url') and h['url'] != cur:
-                nxt = h['url']
-        loc = r.get('redirect_url') or r.get('location') or nxt
-        if not loc or loc == cur:
-            break
-        seen.append(loc)
-        if loc in seen[:-1]:
-            break
-        cur = loc
-    return seen
-
-
-def _closest(url, lang, live, info):
-    """The nearest live parent page in the same language, else the language's home."""
-    path = languages.path_of(url).strip('/').split('/')
-    host = url.split('/', 3)[:3]
-    for i in range(len(path) - 1, 0, -1):
-        cand = '/'.join(host) + '/' + '/'.join(path[:i]) + '/'
-        if cand in live and live[cand] == lang:
-            return cand
-    pre = next((l['prefix'] for l in info['languages'] if l['code'] == lang), '/')
-    return '/'.join(host) + pre
-
-
 # ---------------------------------------------------------------- check
 
 def check(ctx):
     reg = ctx.reg
     info = {'languages': reg['languages']['list'], 'default': reg['languages']['default']}
     common.share_types(ctx.pages, info['default'])
-    recs, links = common.crawl(ctx.domain)
+    recs, _ = common.crawl(ctx.domain)
     crawl_dir = group.latest_crawl(ctx.domain)
     rows = {r['url']: r for r in group.page_rows(crawl_dir)}
     scope_h = {p['hotel'] for p in ctx.pages}
     scope_l = {p['lang'] for p in ctx.pages}
     host = common.site_host(ctx.domain)
-    for u, rec in recs.items():          # error and redirect pages are not in pages.csv: placed by their path
-        if u in rows or languages.host_of(u) != languages.host_of(host) or FILE.search(urlparse(u).path) or                 SYSTEM.search(urlparse(u).path):
-            continue
-        st = str(rec.get('status_code') or '')
-        if not st.startswith(('3', '4', '5')):
-            continue
-        lang = languages.lang_of_path(languages.path_of(u), info)
-        near = max((r for r in rows.values() if r['lang'] == lang and
-                    languages.path_of(u).startswith(languages.path_of(r['url']))),
-                   key=lambda r: len(languages.path_of(r['url'])), default=None)
-        rows[u] = {'url': u, 'hotel': (near or next(iter(rows.values()), {})).get('hotel', ''), 'lang': lang,
-                   'cluster': u, 'page_type': 'other', 'status': st, 'indexable': 'False'}
     in_scope = {u: r for u, r in rows.items() if r['hotel'] in scope_h and r['lang'] in scope_l
                 and not SYSTEM.search(urlparse(u).path)}
     by_url = {p['url']: p for p in ctx.pages}
@@ -233,10 +180,6 @@ def check(ctx):
     mapped = set()
     for slug in scope_h:
         mapped |= _mapped(ctx, slug)
-    inlinks = defaultdict(set)
-    for l in links:
-        if l.get('placement') != 'image' and l.get('is_internal', True):
-            inlinks[l.get('target_url')].add(l.get('source_url'))
     sm = set(_today_cache(ctx.domain, 'sitemap.json', lambda: sitemap_urls(site)))
     rp = urllib.robotparser.RobotFileParser()
     rtxt = _today_cache(ctx.domain, 'robots.json', lambda: robots_txt(site))
@@ -264,13 +207,6 @@ def check(ctx):
             return f"{t['impressions']} Search Console impressions"
         return ''
 
-    live = {}
-    for u, r in in_scope.items():
-        rec = recs.get(u) or {}
-        st = str(r.get('status') or rec.get('status_code') or '')
-        robots = str(rec.get('robots') or '').lower()
-        if st == '200' and 'noindex' not in robots:
-            live[u] = r['lang']
     not_in_sm, noindex_in_sm = defaultdict(list), defaultdict(list)
     for u, r in in_scope.items():
         rec = recs.get(u) or {}
@@ -306,25 +242,6 @@ def check(ctx):
                                             suggested='index, follow', extra={'old': robots}))
             if u in sm:
                 noindex_in_sm[(p['hotel'], p['lang'])].append(languages.path_of(u))
-        elif st.startswith(('4', '5')):
-            src = sorted(x for x in inlinks.get(u, ()) if x in rows)
-            seen = (traffic.get(u) or {}).get('impressions', 0)
-            if src or seen:
-                tgt = _closest(u, r['lang'], live, info)
-                found.append(common.finding('idx_broken_linked', p, f'status {st}, ' + (
-                    f'linked from {len(src)} pages, for example {languages.path_of(src[0])}' if src else
-                    f'{seen} Search Console impressions'), fix='redirect', suggested=tgt,
-                    extra={'source': languages.path_of(u)}))
-        chain = _final(recs, u)
-        if len(chain) > 2 or (len(chain) > 1 and chain[-1] in chain[:-1]):
-            src = languages.path_of(u)
-            if chain[-1] in chain[:-1]:
-                found.append(common.finding('idx_redirect_chain', p, 'redirect loop: ' + ' > '.join(
-                    languages.path_of(x) for x in chain), manual=STEPS['loop'].format(src=src)))
-            else:
-                found.append(common.finding('idx_redirect_chain', p, ' > '.join(languages.path_of(x) for x in chain),
-                                            fix='redirect', suggested=chain[-1],
-                                            extra={'source': src, 'old': chain[1]}))
         ir = insp.get(u)
         if ir and ir.get('coverage') in BAD_COVERAGE and why_imp and st == '200' and 'noindex' not in robots:
             found.append(common.finding('idx_google_not_indexed', p, f"{ir['coverage']} ({why_imp})",
@@ -373,20 +290,7 @@ def worklist(chk):
 # ---------------------------------------------------------------- drafts and items
 
 def check_one(d, f, ctx):
-    if f['code'] == 'idx_broken_linked' and d.get('target'):
-        t = str(d['target'])
-        rows = {r['url']: r for r in group.page_rows(group.latest_crawl(ctx.domain))}
-        r = rows.get(t)
-        recs, _ = common.crawl(ctx.domain)
-        if not r:
-            return [f'{t} is not a page of this site the crawl found'], []
-        if r['lang'] != f['lang']:
-            return [f'{t} is in {common.lname(r["lang"])}: the redirect must stay in {common.lname(f["lang"])}'], []
-        if str(r.get('status')) != '200' or 'noindex' in str((recs.get(t) or {}).get('robots') or '').lower():
-            return [f'{t} is not a live, indexable page'], []
-        return [], []
-    return ['the fix is decided by the code: send {"finding": ..., "accept": true, "why": "..."}, a "target" for '
-            'a broken page, or skip it'], []
+    return ['the fix is decided by the code: send {"finding": ..., "accept": true, "why": "..."}, or skip it'], []
 
 
 def _pid(f, caps):
@@ -413,19 +317,6 @@ def build_items(d, f, ctx):
             if row is not None:
                 old = common._seo_value(row, 'robots')
         return [common.item(f, 'robots', old, f['suggested'], why, caps, checks={'post_id': pid})]
-    if f['fix'] == 'redirect':
-        new = str(d.get('target') or f['suggested'])
-        old = f.get('old', '') if f['code'] == 'idx_redirect_chain' else ''
-        if caps and caps.get('connected') and capabilities.supported(caps, 'list_redirects'):
-            try:
-                old = common._redirect_target(caps, f['source'])
-            except LookupError:
-                pass
-        it = common.item(f, 'redirect', old, new, why, caps, target_id=f['source'])
-        if f['code'] == 'idx_redirect_chain' and not old and not it['manual']:
-            it.update(manual=True, manual_reason='the redirect is not in the redirect plugin (the server or theme '
-                                                 'makes it): change it there')
-        return [it]
     return [common.item(f, 'manual', '', f.get('manual') or f['detail'], why, caps)]
 
 
@@ -442,17 +333,16 @@ def _method(chk, c):
         f"Checked {len(chk['pages'])} pages on {kr.day_text(chk['generated_on'])}: the crawl, the live sitemap and "
         'robots.txt, Search Console clicks and impressions, and the URL Inspection results of the snapshot.',
         'A page with keywords in the keyword map or with Search Console clicks is never proposed for noindex.',
-        'A broken page that is still linked or seen by Google is redirected (301) to the closest live page in the '
-        'same language.',
+        'Broken pages and redirect chains are checked by the redirections activity.',
         'Noindex is set through the SEO plugin\'s robots field, with "follow" kept so links on the page still count.',
         'robots.txt, sitemap and server settings are tasks for the web team, with the steps.']
     return c['method']
 
 
 register(Activity(
-    name=NAME, label='Indexing', operations=('write_seo_meta', 'write_redirect'), needs_keywords=False,
+    name=NAME, label='Indexing', operations=('write_seo_meta',), needs_keywords=False,
     check=check, worklist=worklist, validate=validate, to_items=to_items, rules=RULES,
-    fields=('robots', 'redirect'), plain=PLAIN, status_label='Indexing problems', unit='page',
+    fields=('robots',), plain=PLAIN, status_label='Indexing problems', unit='page',
     **common.hooks(), doc={**common.DOC, 'method': _method,
                            'changes_why': 'Each block is one page. Site-wide problems are listed once, on the home '
                                           'page.'}))

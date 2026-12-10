@@ -230,6 +230,18 @@
     }
    ]
   },
+  "read_404_log": {
+   "kind": "read",
+   "patterns": [
+    {
+     "name": "^redirects-404-log$"
+    },
+    {
+     "name": "404",
+     "desc": "404|not found"
+    }
+   ]
+  },
   "set_status": {
    "kind": "write",
    "patterns": [

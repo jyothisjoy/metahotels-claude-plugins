@@ -17,7 +17,7 @@ CACHE_DAYS = 7
 OPERATIONS = ('read_page', 'list_pages', 'read_seo_meta', 'write_seo_meta', 'read_media', 'write_media_alt',
               'read_schema', 'write_schema', 'read_content', 'write_content', 'list_translations',
               'link_translations', 'list_redirects', 'write_redirect', 'set_status', 'purge_cache', 'resolve_url',
-              'find_text', 'create_post')
+              'find_text', 'create_post', 'read_404_log')
 
 
 def rules():

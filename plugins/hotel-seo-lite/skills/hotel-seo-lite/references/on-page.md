@@ -19,7 +19,8 @@ Activities, each with its own reference file:
 - `location`: getting here and what is nearby (`references/on-page-location.md`);
 - `freshness`: text that goes out of date (`references/on-page-freshness.md`);
 - `nap`: name, address and phone, the same everywhere (`references/on-page-nap.md`);
-- `booking`: the path to booking (`references/on-page-booking.md`).
+- `booking`: the path to booking (`references/on-page-booking.md`);
+- `redirections`: broken addresses and redirects that go wrong (`references/on-page-redirections.md`).
 
 - The default step is `check`.
 - The default scope is **every hotel × every language** in `site.json`. `--hotel`, `--lang` and `--pages /rooms/`

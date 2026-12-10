@@ -31,7 +31,7 @@ READ_PREFIXES = ('get-', 'list-', 'seo-get-', 'elementor-get-', 'elementor-list-
                  'polylang-list-', 'redirects-list', 'discover-abilities', 'get-ability-info')
 # Read-only tools whose names don't start with a read prefix. Nov 2026: find-text and resolve-url were treated as
 # writes, so execute's read-only planning pass could not call them and parked every text fix it needed them for.
-READ_NAMES = {'content-integrations-status', 'get-site-settings', 'find-text', 'resolve-url'}
+READ_NAMES = {'content-integrations-status', 'get-site-settings', 'find-text', 'resolve-url', 'redirects-404-log'}
 
 
 def csv_path():

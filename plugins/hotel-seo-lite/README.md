@@ -115,8 +115,8 @@ the proposal is skipped, never overwritten. Writes go in batches of 10, with the
   and confirmed facts only, added to each page as its own snippet.
 - **hreflang:** the language setup: checks that each page's language versions point to each other, and links
   them through the language plugin. Plugin and theme settings become web-team tasks with the steps.
-- **indexing:** which pages Google may show: junk pages open to search, important pages hidden, the sitemap,
-  broken pages and redirect chains. A page guests search for is never proposed for noindex.
+- **indexing:** which pages Google may show: junk pages open to search, important pages hidden, the sitemap and
+  the other versions of the site address. A page guests search for is never proposed for noindex.
 - **internal-links:** orphan pages, pages too many clicks from home, links to the wrong language, to redirects
   or errors, and vague link text. New links are made from phrases already on the page, word for word.
 - **headings:** a missing, repeated or duplicated main heading (H1), headings without the keyword or in the
@@ -133,6 +133,10 @@ the proposal is skipped, never overwritten. Writes go in batches of 10, with the
   data, however the phone is written; phone links that phones cannot dial.
 - **booking:** pages without a booking button, booking links in the wrong language or for another hotel, no
   tap-to-call or WhatsApp, and booking clicks not counted as a GA4 key event.
+- **redirections:** addresses that end in "page not found" (from the crawl, Search Console, the 404 log of Rank
+  Math or the Redirection plugin, and the sitemap), redirect chains and loops, and redirects that point to a broken
+  page. Each gets a 301 to the most alike live page in the same language, written to Redirection, Rank Math or
+  Yoast Premium. The 404 log needs Meta MCP 1.8.2 on the site.
 - **status &lt;domain&gt;:** per hotel and language, the last checks, open problems, and changes proposed, applied and
   live.
 
