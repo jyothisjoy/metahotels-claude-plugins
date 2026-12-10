@@ -32,11 +32,17 @@ SEO_UPDATE = _tool('mcp-adapter-seo-update-posts', 'Write SEO fields in the acti
                     'dry_run': {}}, False)
 
 
+NOT_FOUND_LOG = _tool('mcp-adapter-redirects-404-log', 'Read the 404 log: the URLs that answered "page not found"',
+                      {'source': {}, 'days': {}, 'min_hits': {}, 'unredirected_only': {}, 'per_page': {}, 'page': {}},
+                      True)
+
+
 class SiteWP(FakeWP):
     def __init__(self, posts):
         super().__init__('adapter', posts)
         self.snippets, self.redirects, self.drafts = [], [], []
         self.links = {}                         # post_id -> {lang: post_id}
+        self.not_found = None                   # rows of redirects-404-log (Meta MCP 1.8.2); None: no such tool
         for p in posts.values():
             p.setdefault('body', '')
             p.setdefault('status', 'publish')
@@ -45,7 +51,8 @@ class SiteWP(FakeWP):
             p.setdefault('ld', [])
 
     def tools(self, site):
-        return [SEO_UPDATE if t['short'] == 'seo-update-posts' else t for t in ADAPTER_TOOLS] + EXTRA_TOOLS
+        log = [NOT_FOUND_LOG] if self.not_found is not None else []
+        return [SEO_UPDATE if t['short'] == 'seo-update-posts' else t for t in ADAPTER_TOOLS] + EXTRA_TOOLS + log
 
     def _post(self, url):
         return next((k, v) for k, v in self.posts.items() if v['url'] == url)
@@ -97,6 +104,11 @@ class SiteWP(FakeWP):
             self.drafts.append(dict(args, post_id=700 + len(self.drafts)))
             self.writes.append(args)
             return {'structured': {'success': True, 'post_id': 700 + len(self.drafts) - 1}}
+        if t == 'redirects-404-log':
+            self.calls.append((t, args))
+            done = {r['source'] for r in self.redirects}
+            rows = [r for r in self.not_found if not args.get('unredirected_only') or r['url'] not in done]
+            return {'structured': {'success': True, 'sources': ['rank_math'], 'urls': rows, 'total': len(rows)}}
         if t == 'redirects-list':
             self.calls.append((t, args))
             rows = [r for r in self.redirects if not args.get('source') or r['source'] == args['source']]

@@ -1,6 +1,6 @@
-"""on-page indexing: junk and thin pages, important pages hidden, sitemap and robots.txt, broken pages, redirect
-chains, other host versions and URL Inspection; noindex and redirects written through the site, never noindex on a
-page guests search for."""
+"""on-page indexing: junk and thin pages, important pages hidden, sitemap and robots.txt, other host versions and URL
+Inspection; noindex written through the site, never noindex on a page guests search for. Broken pages and redirect
+chains belong to redirections (test_onpage_redirections.py)."""
 import json
 
 import pytest
@@ -75,10 +75,8 @@ def test_check_finds_each_problem(messy, swp):
     assert _f(chk, 'idx_thin', '/thanks/')['suggested'] == 'noindex, follow'
     assert _f(chk, 'idx_important_noindex', '/contact/')['suggested'] == 'index, follow'
     assert 'Disallow: /dining/' in _f(chk, 'idx_robots_blocked', '/dining/')['manual']
-    b = _f(chk, 'idx_broken_linked', '/rooms/family/')
-    assert b['suggested'] == U('/rooms/') and 'linked from 1 page' in b['detail']
-    ch = _f(chk, 'idx_redirect_chain', '/old/')
-    assert ch['suggested'] == U('/rooms/') and ch['source'] == '/old/'
+    codes = {f['code'] for p in chk['pages'] for f in p['findings']}
+    assert not codes & {'idx_broken_linked', 'idx_redirect_chain'}       # redirections' job now
     assert any('http://seaview.com/' in f['detail'] for f in _all(chk, 'idx_duplicate_host'))
     assert _f(chk, 'idx_google_not_indexed', '/dining/')
     nis = _all(chk, 'idx_not_in_sitemap')
@@ -86,30 +84,18 @@ def test_check_finds_each_problem(messy, swp):
     assert _all(chk, 'idx_sitemap_noindex')                               # /contact/ is noindex and listed
 
 
-def test_redirect_target_must_stay_in_language(messy, swp):
-    chk = _check(messy)
-    k = _f(chk, 'idx_broken_linked', '/rooms/family/')['id']
-    res = engine.save_drafts(messy, 'indexing', [{'finding': k, 'target': U('/ru/nomera/'), 'why': 'x'}])
-    assert 'must stay in English' in ' '.join(res['rejected'][0]['errors'])
-    ok = engine.save_drafts(messy, 'indexing', [{'finding': k, 'target': U('/rooms/deluxe/'),
-                                                 'why': 'The family room page was removed.'}])
-    assert not ok['rejected']
-
-
 def test_propose_apply(messy, swp):
     chk = _check(messy)
     drafts = [{'finding': _f(chk, 'idx_important_noindex', '/contact/')['id'], 'accept': True,
                'why': 'Guests cannot find the contact page in Google.'},
-              {'finding': _f(chk, 'idx_broken_linked', '/rooms/family/')['id'], 'accept': True,
-               'why': 'A removed room page is still linked from the rooms page.'},
               {'finding': _f(chk, 'idx_robots_blocked', '/dining/')['id'], 'accept': True,
                'why': 'robots.txt stops Google reading the restaurant page.'}]
     assert not engine.save_drafts(messy, 'indexing', drafts)['rejected']
     res = engine.propose(messy, 'indexing', render=False)
-    assert res['changes'] == 2 and res['manual_tasks'] == 1      # robots.txt is a web-team task
+    assert res['changes'] == 1 and res['manual_tasks'] == 1      # robots.txt is a web-team task
     cid = res['change_id']
     changes.approve(messy, cid, 'all', '"approve all" (user, 5 Dec)')
     out = apply.apply(messy, cid, cid)
-    assert out['written'] == 2 and not out['skipped']
-    assert swp.redirects == [{'source': '/rooms/family/', 'target': U('/rooms/'), 'code': 301}]
+    assert out['written'] == 1 and not out['skipped']
+    assert swp.redirects == []
     assert swp.posts[swp._post(U('/contact/'))[0]]['robots'] == ['index', 'follow']

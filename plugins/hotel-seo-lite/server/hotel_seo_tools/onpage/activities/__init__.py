@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 from importlib import import_module
 from typing import Callable
 
-MODULES = ('titles', 'alt_text', 'schema', 'hreflang', 'indexing', 'internal_links', 'headings', 'rooms', 'faq', 'location', 'freshness', 'nap', 'booking')
+MODULES = ('titles', 'alt_text', 'schema', 'hreflang', 'indexing', 'internal_links', 'headings', 'rooms', 'faq', 'location', 'freshness', 'nap', 'booking', 'redirections')
 REGISTRY = {}
 
 
