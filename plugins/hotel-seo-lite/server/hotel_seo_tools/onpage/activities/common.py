@@ -73,13 +73,21 @@ def html_cache_dir(domain):
     return paths.resolve(domain) / 'onpage' / '_pages' / date.today().isoformat()
 
 
+PAGE_MAX_AGE = 2 * 3600          # s: a page read earlier is read again (changes made in wp-admin or Chrome show up)
+
+
 def page_html(domain, url, fetch=None):
-    """The public HTML of a page, fetched once a day (what Google sees). '' when it can't be read."""
+    """The public HTML of a page (what Google sees), read at most every 2 hours, and again after any on-page change
+    was applied or undone (onpage/history.jsonl is newer). '' when it can't be read."""
+    import time
     from .. import verify
     d = html_cache_dir(domain)
     f = d / (hashlib.sha1(url.encode()).hexdigest()[:16] + '.html')
     if f.exists():
-        return f.read_text(encoding='utf-8')
+        hist = paths.resolve(domain) / 'onpage' / 'history.jsonl'
+        mt = f.stat().st_mtime
+        if time.time() - mt < PAGE_MAX_AGE and not (hist.exists() and hist.stat().st_mtime > mt):
+            return f.read_text(encoding='utf-8')
     body = (fetch or verify.fetch)(url) or ''
     if body:
         d.mkdir(parents=True, exist_ok=True)
