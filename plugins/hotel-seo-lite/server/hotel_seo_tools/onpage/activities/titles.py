@@ -13,10 +13,10 @@ import re
 import unicodedata
 from collections import Counter, defaultdict
 
-from ... import copylint, facts
+from ... import copylint, facts, languages
 from ... import keyword_research as kr
 from .. import capabilities
-from . import Activity, register
+from . import Activity, common, register
 
 TITLE_MAX_PX = copylint.TITLE_MAX_PX          # 580
 TITLE_MIN_PX = 300                            # about 30 Latin characters: shorter wastes the space
@@ -450,7 +450,7 @@ def to_items(drafts, chk, ctx):
             manual = not can_write or not p['post_id']
             px = title_px(new) if field == 'title' else None
             items.append({**base, 'field': field, 'old': old, 'new': new, 'manual': manual,
-                          'manual_reason': (reason if not can_write else 'the site could not match this URL to a post')
+                          'manual_reason': (reason if not can_write else _unmatched_reason(p, field, ctx))
                           if manual else '',
                           'checks': {'length_px': px if px is not None else copylint.text_px(new),
                                      'chars': len(new), 'latin_equivalent_chars': meta_chars(new)
@@ -465,6 +465,24 @@ def to_items(drafts, chk, ctx):
                           'volume': mk.get('volume') or 0, 'position': mk.get('position'), 'why': p['kept'],
                           'kept': True})
     return items
+
+
+def _unmatched_reason(p, field, ctx):
+    """Why a URL with no post is a task, and how to do it. A post type archive (/offer/, /ru/room/) has its title in
+    Rank Math > Titles & Meta > <post type> > Archive; its other languages are Polylang strings (meta-mcp 1.8.3+
+    registers them in the group "Rank Math"; polylang-set-string-translations sets them)."""
+    info = {'languages': ctx.reg['languages']['list'], 'default': ctx.reg['languages']['default']}
+    path = languages.path_of(p['url']).strip('/').split('/')
+    pre = next((l['prefix'].strip('/') for l in info['languages'] if l['code'] == p['lang']), '')
+    segs = [s for s in path if s and s != pre]
+    if len(segs) == 1:
+        key = f'pt_{segs[0]}_archive_{field}'
+        if p['lang'] == info['default']:
+            return (f'a post type archive: in Rank Math > Titles & Meta > {segs[0]} > Archive set the {field} '
+                    f'("{key}")')
+        return (f'a post type archive in {common.lname(p["lang"])}: in Languages > Translations (group "Rank Math", '
+                f'string "{key}") set the {common.lname(p["lang"])} {field}; needs meta-mcp 1.8.3 or later')
+    return 'the site could not match this URL to a post'
 
 
 register(Activity(name='titles', label='Titles and meta descriptions', operations=('read_seo_meta', 'write_seo_meta'),
