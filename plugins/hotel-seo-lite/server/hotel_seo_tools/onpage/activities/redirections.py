@@ -12,7 +12,8 @@ answers 200 or already redirects is left alone. One finding per address, with ev
   first): fix, a 301 to the live page in the same language whose address is most like it, else the nearest live
   parent page, else the language's home;
 - redirect chains (fix: the first redirect points straight to the final page) and loops (a task);
-- a redirect rule whose target is broken (fix: the rule points to a live page instead).
+- a redirect rule whose target is broken (fix: the rule points to a live page instead);
+- a sample rule left in the redirect plugin ("/source URL" > "/target URL/"): a Chrome task to delete it.
 Files, attack probes (wp-login.php, .env...) and WordPress system paths are left out.
 
 draft: the code decides each fix; Claude explains it ("why"), may choose another target, a live page in the same
@@ -36,7 +37,7 @@ MAX_PROBES = 300
 LOG_MIN_HITS = 2                 # one stray hit in the 404 log is noise
 LOG_DAYS = 180
 MAX_RULES_READ = 2000
-SIMILAR = 0.34                   # share of address words in common for "most like it"
+SIMILAR = 0.5                    # weighted share of the old address's words a page covers: "most like it"
 PROBE_PHP = re.compile(r'/(wp-login|xmlrpc|wp-config|wp-cron|phpinfo|info|setup-config|install|adminer|shell|'
                        r'eval-stdin|wlwmanifest|alfa|wso|c99|r57)\.php$', re.I)
 DOT_PATH = re.compile(r'^/\.|/\.(env|git|aws|ssh)', re.I)
@@ -49,7 +50,11 @@ PLAIN = {
     'rd_sitemap_broken': 'The sitemap lists a broken page',
     'rd_redirect_chain': 'A redirect goes through more than one step',
     'rd_redirect_loop': 'Redirects go round in a loop',
-    'rd_redirect_to_broken': 'A redirect sends visitors to a broken page'}
+    'rd_redirect_to_broken': 'A redirect sends visitors to a broken page',
+    'rd_placeholder_rule': 'A sample redirect rule was left in the redirect plugin'}
+# a rule nobody meant: an example left from setting up the plugin ("/source URL" > "/target URL/")
+PLACEHOLDER = re.compile(r'\s|%20|\b(?:source|target)[-_ ]?(?:url|link|page|path)\b|\bexample\b|'
+                         r'\bsample\b|\byour[-_]?(?:url|page)\b', re.I)
 RULES = ('The code has decided every fix (worklist "suggested", with "alternatives": other live pages in the same '
          'language, most alike first). Send {"finding": <id>, "accept": true, "why": "..."}: one or two plain English '
          'sentences for the hotel saying what goes wrong and what the redirect does. To send an address somewhere '
@@ -61,6 +66,8 @@ RULES = ('The code has decided every fix (worklist "suggested", with "alternativ
          'purpose that nobody links to.')
 STEPS = {
     'loop': 'the redirects from {src} go round in a loop ({chain}): change one of them to point to a live page',
+    'placeholder': 'delete redirect rule {id} ("{src}" > "{tgt}") in the redirect plugin (Redirection: Tools > '
+                   'Redirection, or Rank Math > Redirections): it is a sample, not a real page',
     'server': 'the redirect is not in the redirect plugin (the server, Cloudflare or the theme makes it): change it '
               'there'}
 
@@ -110,10 +117,18 @@ def _final(recs, url, limit=10):
     return seen
 
 
-def _tokens(u, lang=''):
+def _stem(w):
+    """hiking, hikes, hiked > hik; trails > trail: so an address and a page about the same thing meet."""
+    for suf in ('ings', 'ing', 'ies', 'es', 'ed', 'ers', 'er', 's'):
+        if len(w) > len(suf) + 3 and w.endswith(suf):
+            return w[:-len(suf)]
+    return w[:-1] if len(w) > 4 and w.endswith('e') else w
+
+
+def _tokens(u, lang='', title=''):
     path = re.sub(r'\.(html?|php|aspx?)$', '', _src(u).lower())
-    toks = {t for t in re.split(r'[\W_]+', path) if len(t) > 2 and not t.isdigit()}
-    return toks - STOP - {lang}
+    toks = {t for t in re.split(r'[\W_]+', path + ' ' + str(title or '').lower()) if len(t) > 2 and not t.isdigit()}
+    return {_stem(t) for t in toks - STOP - {lang}}
 
 
 def _closest(url, lang, live, info):
@@ -128,16 +143,21 @@ def _closest(url, lang, live, info):
     return '/'.join(host) + pre, 'the home page in that language'
 
 
-def _targets(url, lang, live, info):
-    """(best target, why that one, [alternatives]): the live page in the same language most like the address."""
+def _targets(url, lang, live, info, titles=None):
+    """(best target, why that one, [alternatives]): the live page in the same language most like the address, by the
+    words of its address and its title (stemmed: hiking / hike / hikes, trail / trails)."""
+    import math
     toks = _tokens(url, lang)
+    titles = titles or {}
+    cands = {c: _tokens(c, lang, titles.get(c, '')) for c, lg in live.items() if lg == lang and c != url}
+    n = max(len(cands), 1)
+    # a word on every page (the hotel's name, the city) says little: words weigh by how rare they are
+    w = {x: math.log((n + 1) / (1 + sum(x in ct for ct in cands.values()))) + 0.05 for x in toks}
+    total = sum(w.values()) or 1
     scored = []
-    for cand, lg in live.items():
-        if lg != lang or cand == url:
-            continue
-        ct = _tokens(cand, lang)
+    for cand, ct in cands.items():
         if toks and ct:
-            s = len(toks & ct) / len(toks | ct)
+            s = sum(w[x] for x in toks & ct) / total   # weighted share of the old address's words the page covers
             if s > 0:
                 scored.append((-s, len(cand), cand))
     scored.sort()
@@ -240,6 +260,7 @@ def check(ctx):
         if str(r.get('status') or rec.get('status_code') or '') == '200' and \
                 'noindex' not in str(rec.get('robots') or '').lower():
             live[u] = r['lang']
+    titles = {u: (recs.get(u) or {}).get('title') or '' for u in live}
 
     def place(u):
         """The page a finding is about: from pages.csv, else placed by its path in a hotel and language."""
@@ -345,7 +366,7 @@ def check(ctx):
             parts.append(f"{e['log_hits']} visits in the 404 log, last on {e['log_last']}")
         if 'rd_sitemap_broken' in e['sources']:
             parts.append('listed in the sitemap')
-        tgt, why_t, alts = _targets(u, p['lang'], live, info)
+        tgt, why_t, alts = _targets(u, p['lang'], live, info, titles)
         found.append(common.finding(code, p, '; '.join(parts), fix='redirect', suggested=tgt,
                                     extra={'source': _src(u), 'target_reason': why_t, 'alternatives': alts,
                                            'evidence': sorted(e['sources'])}))
@@ -374,6 +395,13 @@ def check(ctx):
     for rule, t in rules:
         if rule['source'] in seen:
             continue
+        if PLACEHOLDER.search(str(rule['source'])) or PLACEHOLDER.search(str(rule.get('target') or '')):
+            p = place(site.rstrip('/') + '/')
+            found.append(common.finding('rd_placeholder_rule', p, f"rule {rule['id']}: {rule['source']} > "
+                                        f"{rule.get('target')}", key_parts=(str(rule['id']),), suggested='delete',
+                                        manual=STEPS['placeholder'].format(id=rule['id'], src=rule['source'],
+                                                                           tgt=rule.get('target'))))
+            continue
         st = answer(t)
         if not st or not st.startswith(('4', '5')):
             continue
@@ -381,7 +409,7 @@ def check(ctx):
         p = place(u)
         if p['hotel'] not in scope_h or p['lang'] not in scope_l:
             continue
-        tgt, why_t, alts = _targets(t, p['lang'], live, info)
+        tgt, why_t, alts = _targets(t, p['lang'], live, info, titles)
         found.append(common.finding('rd_redirect_to_broken', p,
                                     f"rule {rule['id']}: {rule['source']} > {languages.path_of(t)} (status {st})",
                                     fix='redirect', suggested=tgt,

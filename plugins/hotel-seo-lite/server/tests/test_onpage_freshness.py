@@ -72,3 +72,11 @@ def test_unpublish_and_text_are_separate_items(dated, swp):
     out = apply.apply(dated, res['change_id'], res['change_id'])
     assert out['written'] == 1 and swp.redirects == [{'source': '/dining/', 'target': U('/'), 'code': 301}]
     assert swp.posts[swp._post(U('/dining/'))[0]]['status'] == 'publish'      # not approved: not unpublished
+
+
+def test_past_month_offer_words():
+    import re
+    from hotel_seo_tools.onpage.activities import freshness as fr
+    s = 'September Flash Sale: 30% off chalets'
+    assert fr.OFFER_WORDS.search(s) and re.search(fr.MONTH_WORDS[9], s, re.I)
+    assert fr.EVENT_WORDS.search('Eid Al Etihad 2026 at Dibba')

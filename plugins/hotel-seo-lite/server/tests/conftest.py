@@ -119,3 +119,11 @@ def weglot(tmp_path):
     urls = [page(s, p, 'en', p) for p in ('/', '/rooms/', '/dining/', '/contact/')]
     html = '<html><head><script src="https://cdn.weglot.com/weglot.min.js"></script></head></html>'
     return write(tmp_path, 'weglot', s, urls, home_html=html)
+
+
+@pytest.fixture(autouse=True)
+def _no_live_ga4(monkeypatch):
+    """Tests never call Google: GA4 lookups answer 'cannot read'."""
+    from hotel_seo_tools import ga4
+    monkeypatch.setattr(ga4, 'find_property', lambda host: (None, 'tests'))
+    monkeypatch.setattr(ga4, 'key_events', lambda prop: None)

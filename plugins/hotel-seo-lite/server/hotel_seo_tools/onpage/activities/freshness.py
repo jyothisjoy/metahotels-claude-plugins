@@ -2,6 +2,9 @@
 
 check, from the public pages (read once a day):
 - fresh_ended: an offer or event page whose dates are all in the past ("valid until 31 March 2025");
+- fresh_past_month: an offer named after a month that is over this year ("September Flash Sale" in December),
+  traced to the popup / template post that shows it;
+- fresh_event_past: a blog post about an event or holiday whose date has passed;
 - fresh_past_year: a past year in a title or H1, or next to offer and season words in the text ("Summer 2025");
 - fresh_price: a price or a discount in the text (they change; the booking engine shows the real one);
 - fresh_new_old: a page that calls itself new (title or H1) and was published more than a year ago;
@@ -50,7 +53,23 @@ MONEY = re.compile(r'(?:\b(?:AED|USD|EUR|GBP|SAR|QAR|OMR|INR|EGP|RUB|CNY|Dhs?|(?
                    r'долл\w*|درهم|جنيه|دولار|美元|欧元|元)|\d+\s?%\s*(?:off|discount|rabatt|de réduction|di sconto|'
                    r'de descuento|скидк\w*|خصم|折扣|优惠)|(?:save|spare|économisez|risparmia|ahorre|скидка)\s+\d+\s?%)', re.I)
 
+# month names per language, for "September Flash Sale" when September is over
+MONTH_WORDS = {
+    1: r'january|januar|janvier|enero|gennaio|январ\w*|يناير|كانون الثاني|一月', 2: r'february|februar|février|febrero|'
+    r'febbraio|феврал\w*|فبراير|二月', 3: r'march|märz|mars|marzo|март\w*|مارس|三月', 4: r'april|avril|abril|aprile|'
+    r'апрел\w*|أبريل|四月', 5: r'(?-i:May)|(?-i:Mai)|mayo|maggio|ма[йя]|مايو|五月', 6: r'june|juni|juin|junio|giugno|июн\w*|يونيو|六月',
+    7: r'july|juli|juillet|julio|luglio|июл\w*|يوليو|七月', 8: r'august|août|agosto|август\w*|أغسطس|八月',
+    9: r'september|septembre|septiembre|settembre|сентябр\w*|سبتمبر|九月', 10: r'october|oktober|octobre|octubre|'
+    r'ottobre|октябр\w*|أكتوبر|十月', 11: r'november|novembre|noviembre|ноябр\w*|نوفمبر|十一月',
+    12: r'december|dezember|décembre|diciembre|dicembre|декабр\w*|ديسمبر|十二月'}
+OFFER_WORDS = re.compile(r'sale|offer|deal|promo|discount|flash|special|package|angebot|rabatt|offre|promotion|oferta|'
+                         r'descuento|offerta|sconto|скидк|акци|предложени|распродаж|عرض|خصم|تخفيض|优惠|特惠|促销|折扣', re.I)
+EVENT_WORDS = re.compile(r'\b(?:eid|national day|new year|christmas|ramadan|diwali|festival|celebrat|event|holiday|'
+                         r'al etihad|union day)|عيد|اليوم الوطني|праздник|фестиваль|新年|节', re.I)
+
 PLAIN = {
+    'fresh_past_month': 'An offer for a month that is over',
+    'fresh_event_past': 'A post about an event that is over',
     'fresh_ended': 'The offer or event is over',
     'fresh_past_year': 'A past year on the page',
     'fresh_price': 'A price or discount in the text',
@@ -187,15 +206,45 @@ def check(ctx):
         if old_years:
             found.append(common.finding('fresh_past_year', p, f'"{old_years[0][:100]}"', fix='text',
                                         extra={**base, 'sentences': list(dict.fromkeys(old_years))[:6]}))
+        # an offer named after a month that is over this year ("September Flash Sale" in December)
+        past_month = []
+        for s in [title, h1] + sents:
+            if not OFFER_WORDS.search(s):
+                continue
+            for mo, rx in MONTH_WORDS.items():
+                m = re.search(r'(?<!\w)(?:' + rx + r')(?!\w)', s, re.I)
+                if not m or mo >= now.month:
+                    continue
+                yrs = [int(y) for y in re.findall(r'\b((?:19|20)\d{2})\b', s)]
+                if yrs and max(yrs) > now.year:
+                    continue
+                past_month.append(s[:300])
+                break
+        if past_month:
+            owner, otype = common.owner_of(page, past_month[0], 'texts')
+            found.append(common.finding('fresh_past_month', p, f'"{past_month[0][:100]}"' +
+                                        (f' (in the {otype} template, post {owner})' if owner else ''), fix='text',
+                                        extra={**base, 'sentences': list(dict.fromkeys(past_month))[:6],
+                                               'owner_post': owner, 'owner_type': otype}))
+        # a post about an event whose date has passed ("Eid Al Etihad 2026" after 3 December 2026)
+        if p['page_type'] in ('blog', 'post', 'news', 'article', 'other') and EVENT_WORDS.search(f'{title} {h1}'):
+            ds = _dates(f'{title} {h1} ' + ' '.join(sents[:12]))
+            if ds and max(ds) < now:
+                found.append(common.finding('fresh_event_past', p, f'"{(h1 or title)[:80]}": last date {max(ds)}',
+                                            fix='text', suggested='update or decide',
+                                            extra={**base, 'sentences': [s for s in sents if _dates(s)][:6]}))
         # prices
         hits = list(MONEY.finditer(pp['text']))
         if hits:
             t = pp['text']
             priced = list(dict.fromkeys(t[max(0, m.start() - 100):m.end() + 60].strip() for m in hits))
             figs = sorted({m.group(0).strip().rstrip(',.') for m in hits})
-            found.append(common.finding('fresh_price', p, ', '.join(f'"{f}"' for f in figs[:5]), fix='text',
+            owner, otype = common.owner_of(page, priced[0][20:80], 'texts') if priced else (None, '')
+            found.append(common.finding('fresh_price', p, ', '.join(f'"{f}"' for f in figs[:5]) +
+                                        (f' (in the {otype} template, post {owner})' if owner else ''), fix='text',
                                         suggested='check with the hotel',
-                                        extra={**base, 'sentences': priced[:6], 'figures': figs}))
+                                        extra={**base, 'sentences': priced[:6], 'figures': figs,
+                                               'owner_post': owner, 'owner_type': otype}))
         # "new" for more than a year
         if published and (now - published).days > 365 and NEW.search(f'{title} {h1}'):
             found.append(common.finding('fresh_new_old', p, f'published {published}: "{(h1 or title)[:80]}"',
@@ -220,13 +269,18 @@ def check(ctx):
                     suggested='refresh', key_parts=(r['keyword'],),
                     manual=STEPS['season'].format(peak=f'{start:%B %Y}', kw=r['keyword'], when=when),
                     extra={'modified': str(modified or ''), 'sentences': []}))
-    return {'pages': common.to_pages(ctx.pages, found, PLAIN), 'missing_translations': []}
+    seen, uniq = set(), []                      # a seasonal keyword can map twice to one page: list it once
+    for f in found:
+        if f['id'] not in seen:
+            seen.add(f['id'])
+            uniq.append(f)
+    return {'pages': common.to_pages(ctx.pages, uniq, PLAIN), 'missing_translations': []}
 
 
 def _ctx(f, p):
     return {'sentences': f.get('sentences') or [], 'published': f.get('published', ''),
             'modified': f.get('modified', ''), 'redirect_to': f.get('redirect_to', ''),
-            'figures': f.get('figures') or []}
+            'figures': f.get('figures') or [], 'template': f.get('owner_type') or ''}
 
 
 def worklist(chk):
@@ -267,6 +321,8 @@ def check_one(d, f, ctx):
 
 
 def _pid(f, caps):
+    if f.get('owner_post'):         # text in a popup / header / footer template: change that post
+        return f['owner_post']
     pid = f.get('post_id')
     if not pid and caps and caps.get('connected'):
         pid = (capabilities.resolve_urls(caps, [f['url']]).get(f['url']) or {}).get('post_id')

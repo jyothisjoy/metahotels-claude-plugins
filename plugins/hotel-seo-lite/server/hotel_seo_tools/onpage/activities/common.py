@@ -95,6 +95,69 @@ def page_html(domain, url, fetch=None):
     return body
 
 
+class _Owners(HTMLParser):
+    """Which Elementor document (page, popup, header, footer, other template) each link and piece of text sits in."""
+    VOID = {'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr'}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.stack = []             # [(tag, document id or None, type)]
+        self.links, self.texts = [], []
+
+    def _owner(self):
+        for _, i, ty in reversed(self.stack):
+            if i:
+                return i, ty
+        return None, ''
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag in self.VOID:
+            return
+        did = a.get('data-elementor-id') if a.get('data-elementor-type') else None
+        self.stack.append((tag, did, a.get('data-elementor-type') or ''))
+        if tag == 'a' and a.get('href'):
+            self.links.append((a['href'], *self._owner()))
+
+    def handle_endtag(self, tag):
+        for k in range(len(self.stack) - 1, -1, -1):
+            if self.stack[k][0] == tag:
+                del self.stack[k:]
+                break
+
+    def handle_data(self, data):
+        if data.strip():
+            self.texts.append((data, *self._owner()))
+
+
+def owners(page):
+    """{'links': [(href, document id, type)], 'texts': [(text, document id, type)]}: the Elementor document each link
+    and text node of a page belongs to (type popup / header / footer / section / wp-page ...)."""
+    p = _Owners()
+    try:
+        p.feed(page or '')
+    except Exception:  # noqa: BLE001 - broken HTML: what was read so far
+        pass
+    return {'links': p.links, 'texts': p.texts}
+
+
+TEMPLATE_TYPES = {'popup', 'header', 'footer', 'section', 'loop-item', 'container', 'archive', 'single'}
+
+
+def owner_of(page, needle, kind='links'):
+    """(post id, type) of the template (popup, header, footer, saved section) that holds needle on the page, or
+    (None, '') when it is the page's own content. A fix must go to that post, not to the page that shows it."""
+    import html as _h
+    n = _h.unescape(str(needle or ''))
+    for val, did, ty in owners(page)[kind]:
+        if (n == _h.unescape(val) if kind == 'links' else n[:60] in val) and did and ty in TEMPLATE_TYPES:
+            try:
+                return int(did), ty
+            except ValueError:
+                return None, ''
+    return None, ''
+
+
 class _Parse(HTMLParser):
     SKIP = {'script', 'style', 'noscript', 'template', 'svg'}
 
@@ -369,8 +432,8 @@ def validate(drafts, chk, ctx, check_one):
             e, w = check_one(d, f, ctx)
             errs += e
             warns += w
-        for fld in ('why', 'reason'):
-            errs += lint(d.get(fld), fld)
+        # a skip reason is a working note, never published: it may name a page ("Best Rate Guarantee") freely
+        errs += lint(d.get('why'), 'why')
         out[k] = {'errors': errs, 'warnings': warns}
     return out
 

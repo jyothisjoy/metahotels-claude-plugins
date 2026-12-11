@@ -14,6 +14,7 @@ the page's language or the hotel's id); skip with a reason.
 apply: a booking link in the page content through replace-text; buttons and widgets in the header, footer or theme,
 missing buttons, call links and GA4 key events are tasks.
 """
+import html as _html
 import json
 import re
 from collections import Counter, defaultdict
@@ -69,8 +70,11 @@ def _pages_html(domain, pages):
 
 
 def _engine_links(page):
-    return [h for h in re.findall(r'href\s*=\s*["\']([^"\']+)["\']', page or '', re.I)
-            if h.startswith('http') and ENGINE.search(urlsplit(h).netloc + urlsplit(h).path)]
+    """Booking engine links on a page, HTML-unescaped (an href holds "&amp;" for "&": left as is, the suggested link
+    came out as "&amp%3Bidtokenprovider=" and would break the engine link)."""
+    return [_html.unescape(h) for h in re.findall(r'href\s*=\s*["\']([^"\']+)["\']', page or '', re.I)
+            if h.startswith('http') and ENGINE.search(urlsplit(_html.unescape(h)).netloc +
+                                                      urlsplit(_html.unescape(h)).path)]
 
 
 def _with(url, key, value):
@@ -93,6 +97,19 @@ def _has_button(page, pp):
 
 
 def _key_events(domain, reg, slug):
+    """GA4 key event names: asked from GA4 directly (the hotel's ga4_property, else the site's, else the property
+    whose web stream is on this host), else from the latest snapshot. None when neither can be read."""
+    from ... import ga4
+    h = common.hotels(reg).get(slug) or {}
+    prop = h.get('ga4_property') or (reg.get('group') or {}).get('ga4_property')
+    try:
+        if not prop:
+            prop = ga4.find_property(languages.host_of((reg.get('group') or {}).get('site') or str(domain)))[0]
+        ev = ga4.key_events(prop) if prop else None
+        if ev is not None:
+            return ev
+    except Exception:  # noqa: BLE001 - no sign-in or no access: try the snapshot
+        pass
     snap = _snapshot_dir(domain, slug, reg)
     for f in ([snap / 'ga4' / 'key_events.json', snap / 'ga4' / 'key-events.json'] if snap else []):
         if f.exists():
@@ -137,9 +154,13 @@ def check(ctx):
                 tmpl = len(urls) >= many
                 new = _with(u, k, lg if len(v) == 2 else lg + v[2:] if len(v) > 2 else lg)
                 first = home if tmpl else next(p for p in ps if p['url'] in urls)
-                f = common.finding('book_lang', first, f'{k}={v} on {len(urls)} page(s) in {common.lname(lg)}',
+                # a link in a popup, header or footer template belongs to that template's post, not the page
+                owner, otype = common.owner_of(html.get(first['url']) or '', u)
+                f = common.finding('book_lang', first, f'{k}={v} on {len(urls)} page(s) in {common.lname(lg)}' +
+                                   (f' (in the {otype} template, post {owner})' if owner else ''),
                                    fix='text', suggested=new, key_parts=(u,),
-                                   extra={'link_now': u, 'pages': sorted(urls)[:20], 'template': tmpl})
+                                   extra={'link_now': u, 'pages': sorted(urls)[:20], 'template': tmpl and not owner,
+                                          'owner_post': owner, 'owner_type': otype})
                 if tmpl:
                     f['manual'] = STEPS['template'].format(what=f'The booking link ({k}={v})')
                 found.append(f)
@@ -172,7 +193,8 @@ def check(ctx):
                                             key_parts=(slug,), manual=STEPS['call'].format(tel=tel)))
         ev = _key_events(ctx.domain, reg, slug)
         if ev is None:
-            warnings.append(f'{h.get("name", slug)}: GA4 key events not checked (no snapshot with GA4 key events)')
+            warnings.append(f'{h.get("name", slug)}: GA4 key events not checked (GA4 could not be read with this '
+                            'sign-in and no snapshot has them)')
         elif not any(KEY_EVENT.search(e) for e in ev):
             home = next((p for p in ctx.pages if p['hotel'] == slug and p['page_type'] == 'home'), None)
             if home:
@@ -201,6 +223,10 @@ def build_items(d, f, ctx):
     caps = ctx.caps
     if f['code'] != 'book_lang' or f.get('template'):
         return [common.item(f, 'manual', '', f.get('manual') or f['detail'], why, caps)]
+    if f.get('owner_post'):           # one template post (popup, header, footer) shows it on every page
+        return [common.item(f, 'text', f['link_now'], f['suggested'], why, caps,
+                            checks={'post_id': f['owner_post'], 'link_param': True,
+                                    'template': f.get('owner_type')})]
     resolved = capabilities.resolve_urls(caps, f.get('pages') or []) if caps and caps.get('connected') else {}
     out = []
     for u in f.get('pages') or [f['url']]:
@@ -232,7 +258,7 @@ def _method(chk, c):
         'Each hotel\'s booking widget id is the one most of its pages use; a page with another hotel\'s id is listed.',
         'Booking widgets that are scripts (Mirai) take their language from the page; links with a language parameter '
         'are checked against the page\'s language.',
-        'GA4 key events are read from the latest snapshot when it has them.']
+        'GA4 key events are read from GA4 directly (else from the latest snapshot).']
     return c['method']
 
 

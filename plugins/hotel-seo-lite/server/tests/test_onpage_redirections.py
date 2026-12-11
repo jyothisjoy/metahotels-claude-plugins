@@ -146,3 +146,15 @@ def test_propose_apply(broken, swp):
     assert rules['/promo/'] == U('/')                          # the rule that pointed to a broken page, retargeted
     promo = next(a for a in swp.writes if a.get('redirects', [{}])[0].get('source') == '/promo/')
     assert promo['on_existing'] == 'update'
+
+
+def test_topic_words_and_placeholder():
+    from hotel_seo_tools.onpage.activities import redirections as rd
+    live = {'https://x.com/': 'en', 'https://x.com/rooms/': 'en', 'https://x.com/best-trails-fujairah/': 'en',
+            'https://x.com/fujairah-weather/': 'en', 'https://x.com/about-fujairah/': 'en'}
+    titles = {'https://x.com/best-trails-fujairah/': 'Best hiking trails in Fujairah'}
+    info = {'languages': [{'code': 'en', 'prefix': '/'}], 'default': 'en'}
+    best, why, alts = rd._targets('https://x.com/hiking-in-fujairah/', 'en', live, info, titles)
+    assert best == 'https://x.com/best-trails-fujairah/'
+    assert rd.PLACEHOLDER.search('/source URL') and rd.PLACEHOLDER.search('/target URL/')
+    assert not rd.PLACEHOLDER.search('/old-rooms/deluxe/')
