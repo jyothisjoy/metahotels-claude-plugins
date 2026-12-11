@@ -951,9 +951,22 @@ def _tokens(text):
     return {w for w in norm(text).split() if len(w) > 2}
 
 
-def similarity(keyword, page):
-    k = _tokens(keyword)
-    p = _tokens(f"{page.get('title', '')} {page.get('h1', '')} {languages.path_of(page.get('url', '')).replace('-', ' ').replace('/', ' ')}")
+def _page_tokens(page):
+    return _tokens(f"{page.get('title', '')} {page.get('h1', '')} "
+                   f"{languages.path_of(page.get('url', '')).replace('-', ' ').replace('/', ' ')}")
+
+
+def common_words(pages, share=0.3):
+    """Words on many of the pages (the city, the hotel's name): they say nothing about which page fits."""
+    from collections import Counter
+    c = Counter(w for p in pages for w in _page_tokens(p))
+    n = max(len(pages), 1)
+    return {w for w, k in c.items() if n >= 4 and k / n >= share}
+
+
+def similarity(keyword, page, ignore=frozenset()):
+    k = _tokens(keyword) - set(ignore)
+    p = _page_tokens(page)
     return len(k & p) / len(k) if k else 0.0
 
 
@@ -975,18 +988,28 @@ def choose_page(r, lang, pages, all_pages, cfg):
     if gsc_hit:
         return gsc_hit, flags, 'Search Console already shows this page for the search'
     fits = FIT.get(r['type'], ['home'])
+    ignore = common_words(pages)
+    unclear = []
     for t in fits:
         cands = [p for p in pages if p['page_type'] == t]
         if not cands:
             continue
-        scored = sorted(((similarity(r['keyword'], p), p['url']) for p in cands), key=lambda x: (-x[0], x[1]))
+        scored = sorted(((similarity(r['keyword'], p, ignore), p['url']) for p in cands), key=lambda x: (-x[0], x[1]))
         best = scored[0]
+        # a seasonal or question search that matches no offer / post by its own words: not any offer at all
+        if best[0] == 0 and r['type'] in ('seasonal', 'question') and len(cands) > 1:
+            unclear.append(t)
+            continue
         if len(cands) > 1 and (best[0] == 0 or (len(scored) > 1 and scored[1][0] == best[0])):
             flags.append('ambiguous')
             ev = f'{len(cands)} {t} pages fit and none matches the words clearly'
         else:
             ev = f'page type {t}' + (f', title / heading words match ({best[0]:.0%})' if best[0] else '')
         return best[1], flags, ev
+    if unclear:
+        flags.append('gap')
+        return '', flags, (f'none of the {"/".join(unclear)} pages is about it (only the city or hotel name in '
+                           'common): a page or post of its own')
     other = [p for p in all_pages if p['page_type'] in fits and p['lang'] != lang]
     if other:
         flags.append('missing-language')

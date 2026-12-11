@@ -33,7 +33,8 @@ PLAIN = {
     'hreflang_canonical_other_lang': 'Canonical URL points to a page in another language',
     'hreflang_html_lang': 'The page does not say which language it is in',
     'hreflang_untranslated': 'The page is not translated',
-    'hreflang_switcher': 'Google cannot follow the language switcher'}
+    'hreflang_switcher': 'Google cannot follow the language switcher',
+    'hreflang_retired_lang': 'Pages still link to a language that was taken down'}
 RULES = ('The code has decided every fix (worklist "suggested" and "manual"). For each finding send '
          '{"finding": <id>, "accept": true, "why": "..."}: one or two plain English sentences for the hotel saying '
          'what goes wrong for guests or Google and what the fix does. No jargon without a few words on what it '
@@ -56,6 +57,9 @@ STEPS = {
                  'normal links'),
     'unresolved': ('{pages} {verb} not a WordPress post (an archive or another system\'s page): set its language '
                    'pages in the language plugin\'s settings for archives, or by the developer'),
+    'retired': ('{lang} pages already redirect, but {n} pages still name them as their {lang} version: in Polylang '
+                '(Languages) deactivate or delete {lang} (its posts stay as drafts), or in WPML hide the language; '
+                'then purge the cache. If {lang} is coming back, translate the pages instead'),
     'already': ('the posts are already linked in the language plugin, but the pages show other links: purge the '
                 'cache, then check the theme or SEO plugin does not print its own hreflang tags')}
 
@@ -190,7 +194,34 @@ def check(ctx):
             found.append(common.finding('hreflang_switcher', h, f'{len(paths_)} pages, for example '
                                         + ', '.join(paths_[:3]), manual=STEPS['switcher'].format(n=len(paths_)),
                                         key_parts=(slug,)))
+    found = _retired(found, ctx.pages)
     return {'pages': common.to_pages(ctx.pages, found, PLAIN), 'missing_translations': missing}
+
+
+RETIRED_MIN = 5
+
+
+def _retired(found, pages):
+    """Many pages whose link to one language points to a redirect: that language was retired (its pages already
+    redirect). One task per language instead of one per page: take the language out of the language plugin (or
+    hide it) so the links stop."""
+    by = defaultdict(list)
+    for f in found:
+        if f['code'] == 'hreflang_bad_target' and f['detail'].endswith('(it redirects)'):
+            by[f['detail'].split(' points to ')[0]].append(f)
+    out = [f for f in found if not (f['code'] == 'hreflang_bad_target' and
+                                    len(by.get(f['detail'].split(' points to ')[0], [])) >= RETIRED_MIN and
+                                    f['detail'].endswith('(it redirects)'))]
+    for lang, fs in by.items():
+        if len(fs) < RETIRED_MIN:
+            continue
+        first = next((p for p in pages if p['url'] == fs[0]['url']), None) or fs[0]
+        out.append(common.finding(
+            'hreflang_retired_lang', first, f'{len(fs)} pages link to {common.lname(lang)} pages that redirect: the '
+            'language looks retired', key_parts=(lang,),
+            manual=STEPS['retired'].format(lang=common.lname(lang), n=len(fs)),
+            extra={'pages': sorted({f['url'] for f in fs})[:50]}))
+    return out
 
 
 def worklist(chk):
