@@ -34,7 +34,14 @@ NAME = 'location'
 HEAD = re.compile(r'location|getting (?:here|there)|how to (?:get|reach|find)|directions|nearby|around the hotel|'
                   r'anfahrt|anreise|\blage\b|umgebung|accès|comment venir|situation|come arrivare|posizione|dintorni|'
                   r'cómo llegar|ubicación|alrededores|как добраться|расположени|рядом|位置|交通|周边|الموقع|كيفية الوصول|'
-                  r'بالقرب|قريبة|sehenswürdigkeit|cercan|proximité|vicinanz|достопримечательн', re.I)
+                  r'بالقرب|قريبة|sehenswürdigkeit|cercan|proximité|vicinanz|достопримечательн|standort|'
+                  r'местоположени|地址|地理位置|emplacement|localizaci|موقعنا', re.I)
+PLUS_CODE = re.compile(r'\b[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,3}\b')
+# coordinates in a map link or embed: @25.6,56.2 / q=25.6,56.2 / !3d25.6!4d56.2 / ll=25.6,56.2
+# ("@lat,lon,6z" in a directions link is only where the map was looking: used from zoom 13 up)
+MAP_LL = re.compile(r'!3d(-?\d{1,2}\.\d{3,})!4d(-?\d{1,3}\.\d{3,})|'
+                    r'[?&](?:q|ll|query|center)=(-?\d{1,2}\.\d{3,}),\s*(-?\d{1,3}\.\d{3,})|'
+                    r'@(-?\d{1,2}\.\d{3,}),(-?\d{1,3}\.\d{3,}),(\d{1,2}(?:\.\d+)?)z')
 DIST = re.compile(r'\d[\d.,]*\s*(?:km|kilomet|miles?|км|公里|كم)\b', re.I)     # a list of places with distances
 MAP = re.compile(r'google\.[a-z.]+/maps|maps\.google|goo\.gl/maps|maps\.app\.goo\.gl|openstreetmap|<iframe[^>]+map',
                  re.I)
@@ -45,6 +52,7 @@ LATIN = {'км': 'km', '公里': 'km', 'كم': 'km', 'минут': 'minutes', '�
 UNITS = re.compile(r'(?<=\d)\s*(?:' + '|'.join(sorted(map(re.escape, LATIN), key=len, reverse=True)) + ')')
 
 PLAIN = {
+    'loc_plus_code_only': 'The address is only a map code',
     'loc_no_page': 'No page on getting here and what is nearby',
     'loc_no_map': 'No map',
     'loc_no_address': 'The address is not shown',
@@ -90,21 +98,44 @@ def profile_address(listing, street_only=False):
     return ', '.join(parts)
 
 
-def places(domain, reg, slug, h):
+def map_point(pages_html):
+    """(lat, lon) from a map link or embed on the hotel's pages, or None."""
+    for page in pages_html:
+        for m in MAP_LL.finditer(page or ''):
+            g = m.groups()
+            if g[0]:
+                lat, lon = g[0], g[1]
+            elif g[2]:
+                lat, lon = g[2], g[3]
+            elif float(g[6]) >= 13:
+                lat, lon = g[4], g[5]
+            else:
+                continue
+            return float(lat), float(lon)
+    return None
+
+
+def places(domain, reg, slug, h, pages_html=(), address=''):
     """Nearby places, nearest first, by kind: the snapshot's, else OpenStreetMap around the hotel (the Business
-    Profile's pin, else the geocoded address or name)."""
+    Profile's pin, else a map link on the site, else the geocoded address or name)."""
     snap = _snapshot_dir(domain, slug, reg)
     f = snap / 'places' / 'nearby.json' if snap else None
     if f and f.exists():
-        return json.loads(f.read_text(encoding='utf-8')).get('places') or {}
+        got = json.loads(f.read_text(encoding='utf-8')).get('places') or {}
+        if got:
+            return got
     listing = _listing(domain, reg, slug)
     ll = listing.get('latlng') or {}
+    pin = map_point(pages_html)
     try:
         if ll.get('latitude') and ll.get('longitude'):
             lat, lon = ll['latitude'], ll['longitude']
+        elif pin:
+            lat, lon = pin
         else:
             tries = [' '.join(x for x in (h.get('name'), h.get('city'), h.get('country')) if x),
-                     profile_address(listing)]
+                     profile_address(listing), PLUS_CODE.sub('', address).strip(' ,'),
+                     ' '.join(x for x in (h.get('city'), h.get('country')) if x)]
             g = next((r for r in (geo.geocode(q) for q in tries if q) if r.get('found')), None)
             if not g:
                 return {}
@@ -124,7 +155,22 @@ def _address(ctx, slug, pages_html):
             a = n.get('address') if isinstance(n, dict) else None
             if isinstance(a, dict) and a.get('streetAddress'):
                 return str(a['streetAddress'])
+    for page in pages_html:                          # a Plus Code with its place on a contact page: "H8CV+P9, Al Fqait"
+        text = common.parse(page)['text']
+        m = PLUS_CODE.search(text)
+        if m:
+            line = re.split(r'\s{2,}|\n|\+?\d[\d\s()-]{7,}|\S+@\S+|https?://', text[m.start():m.start() + 120])[0]
+            return line.strip(' -,|')
     return ''
+
+
+def _has(keyword, text, words):
+    """A keyword is on the page: by its words, or as text for Chinese / Japanese (no spaces between words)."""
+    k = str(keyword)
+    if re.search(r'[\u3040-\u30ff\u4e00-\u9fff]', k):
+        return re.sub(r'\s+', '', k) in re.sub(r'\s+', '', text)
+    kw = _w(k)
+    return bool(kw) and len(kw & words) >= 0.7 * len(kw)
 
 
 def _pages_html(domain, pages):
@@ -162,9 +208,12 @@ def check(ctx):
                    any(HEAD.search(t) for lvl, t, _ in parsed[p['url']]['headings'] if lvl <= 3) or
                    len(DIST.findall(parsed[p['url']]['text'])) >= 3]
             key = [home] + [p for p in ps if p['page_type'] == 'contact'] + loc
-            addr = addr or _address(ctx, slug, [html[p['url']] for p in ps])
+            main = [p for p in ctx.pages if p['hotel'] == slug and p['lang'] == default]
+            mkey = [p for p in main if p['page_type'] in ('home', 'contact')] + main
+            addr = addr or _address(ctx, slug, [html.get(p['url']) or '' for p in mkey] +
+                                    [html[p['url']] for p in ps])
             if near is None:
-                near = places(ctx.domain, reg, slug, h)
+                near = places(ctx.domain, reg, slug, h, [html.get(p['url']) or '' for p in mkey], addr)
             words = set().union(*(_w(parsed[p['url']]['text']) for p in ps))
             brief = {'to_hotel': h.get('name', slug), 'address_known': addr,
                      'places': {k: [{'name': x.get('name'), 'name_local': x.get('name_local', ''),
@@ -184,8 +233,20 @@ def check(ctx):
             if addr and same_script and lg == default and not any(_w(addr) <= _w(parsed[p['url']]['text']) for p in key):
                 found.append(common.finding('loc_no_address', where, f'"{addr}" is not shown', key_parts=(slug,),
                                             manual=STEPS['address'].format(address=addr, where=wname)))
+            alltext = ' '.join(parsed[p['url']]['text'] for p in ps)
+            hn = h.get('name', '')
             unmet = [k for k in brief['landmark_keywords']
-                     if len((_w(k) - _w(h.get('name', ''))) & words) < 0.7 * len(_w(k) - _w(h.get('name', '')))]
+                     if not _has(' '.join(x for x in re.findall(r'\S+', k) if x.casefold() not in _w(hn)) or k,
+                                 alltext, words)]
+            # an address that is only a Plus Code: guests (and Google) cannot read it
+            for p in [x for x in ps if x['page_type'] == 'contact']:
+                pt = parsed[p['url']]['text']
+                m = PLUS_CODE.search(pt)
+                if m and not re.search(r'[^\W\d_]{3,}', re.sub(PLUS_CODE, '', pt[max(0, m.start() - 80):m.end() + 80])
+                                       .replace(hn, '')):
+                    found.append(common.finding('loc_plus_code_only', p, f'the address is only "{m.group(0)}"',
+                                                key_parts=(slug,), manual=STEPS['address'].format(
+                                                    address=addr or m.group(0), where=languages_path(p['url']))))
             if unmet and loc:
                 found.append(common.finding('loc_landmarks', loc[0], ', '.join(f'"{k}"' for k in unmet[:6]),
                                             fix='draft', key_parts=(slug,), extra={**brief, 'unmet': unmet}))
