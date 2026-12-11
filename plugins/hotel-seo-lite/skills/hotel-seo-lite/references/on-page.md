@@ -113,10 +113,25 @@ Call `onpage_status(domain)`. It gives one table per hotel × language:
 
 It also writes a PDF and an XLSX to `<domain>/onpage/status/`.
 
+## Checklist (side panel)
+After every on-page step the plugin rewrites `<domain>/todo.json`: what is still to do, grouped by activity. The
+**SEO checklist** panel beside the chat shows it (it opens by itself when a site in the work folder has one;
+`/seo-checklist` opens it again). Kinds of task:
+- **run**: an activity never checked, or open problems with no drafts yet;
+- **approve**: a proposal waiting for the user's approval (approval still comes only from a chat message);
+- **write**: an approved change not written yet; **verify**: a change written but not yet seen live;
+- **chrome**: a task the site's MCP cannot do. Do it in wp-admin with Claude in Chrome, check the public page, then
+  call `todo_tick(domain, task_id)`;
+- **hotel**: a fact only the hotel can give.
+
+Tasks the saved results show done (problems gone, changes verified live) tick themselves. `todo_list(domain)`
+reads the list; the user can tick or untick a task by pressing it in the panel.
+
 ## Files
 ```
 <domain>/onpage/capabilities.json         what the site's MCP can do (7 days)
 <domain>/onpage/history.jsonl             every apply and undo
+<domain>/todo.json                        the checklist shown in the side panel
 <domain>/onpage/<activity>/<date>/        check.json, worklist.json, drafts.json, change-<id>.json,
                                           On-page <Activity> - <Hotel or Group> - <date>.pdf / .xlsx, batches/
 ```

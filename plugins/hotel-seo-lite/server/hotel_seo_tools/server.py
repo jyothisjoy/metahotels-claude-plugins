@@ -824,11 +824,37 @@ def build_keyword_document(domain: str, slug: str = '', narrative: dict | None =
 # ---------------- on-page (shared engine + activities)
 
 def _op(fn, *a, **k):
-    """Run an on-page step; a missing set-up step or a bad input comes back as plain words."""
+    """Run an on-page step; a missing set-up step or a bad input comes back as plain words. Afterwards the site's
+    checklist (todo.json, shown in the side panel) is rebuilt."""
     try:
-        return fn(*a, **k)
+        out = fn(*a, **k)
     except (ValueError, FileNotFoundError, LookupError, PermissionError) as e:
         return {'error': str(e)}
+    dom = next((x for x in a if isinstance(x, str) and '.' in x and '/' not in x and ' ' not in x), None)
+    if dom:
+        try:
+            from . import todo
+            todo.sync(dom)
+        except Exception:  # noqa: BLE001 - the checklist never breaks a step
+            pass
+    return out
+
+
+@mcp.tool()
+def todo_list(domain: str, include_done: bool = False) -> dict:
+    """The site's checklist (also in the hotel-seo-lite side panel): what is still to do, grouped by activity, each
+    task with an id and a kind (approve, apply, chrome, verify, hotel, run). Rebuilt from the saved results first.
+    Read only."""
+    from . import todo
+    return _op(todo.listing, domain, not include_done)
+
+
+@mcp.tool()
+def todo_tick(domain: str, task_id: str, done: bool = True, note: str = '') -> dict:
+    """Tick (or untick) one checklist task, e.g. a Chrome task Claude has done in wp-admin and checked on the page.
+    Tasks the results show done are ticked by the code; this is for the others."""
+    from . import todo
+    return _op(todo.tick, domain, task_id, done, note)
 
 
 @mcp.tool()
