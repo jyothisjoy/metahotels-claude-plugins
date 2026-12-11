@@ -206,6 +206,90 @@ def propose(domain, activity, render=True):
                                             if review else '')}
 
 
+def _settled(act_dir):
+    """What is settled since a check, per run folder name: {'run': {'fixed': set, 'decided': set}} of keys: finding
+    ids, ('img', lang, image) for alt-text, ('field', url, field) for titles. Fixed = a change verified live; decided =
+    a skip / keep in the drafts or a kept item in a change."""
+    out = {}
+    for r in sorted(act_dir.glob('*')):
+        if not r.is_dir():
+            continue
+        s = out.setdefault(r.name, {'fixed': set(), 'decided': set()})
+
+        def keys(d, checks=None):
+            ch = checks or {}
+            ks = set()
+            for v in (d.get('finding'), ch.get('finding')):
+                if v:
+                    ks.add(v)
+            img, lg = d.get('image') or ch.get('image'), d.get('lang')
+            if img and lg:
+                ks.add(('img', lg, img))
+            if d.get('url') and d.get('field'):
+                ks.add(('field', d['url'], d['field']))
+            return ks
+        dr = r / 'drafts.json'
+        if dr.exists():
+            try:
+                data = json.loads(dr.read_text(encoding='utf-8'))
+            except ValueError:
+                data = {}
+            for d in data.get('drafts') or [] if isinstance(data, dict) else data or []:
+                if isinstance(d, dict) and (d.get('skip') or d.get('keep') or d.get('kept') or d.get('decorative')):
+                    s['decided'] |= keys(d)
+        for cf in r.glob('change-*.json'):
+            try:
+                c = json.loads(cf.read_text(encoding='utf-8'))
+            except ValueError:
+                continue
+            res = c.get('results') or {}
+            for it in c.get('items') or []:
+                ks = keys(it, it.get('checks'))
+                if it.get('kept'):
+                    s['decided'] |= ks
+                elif (res.get(it['item_id']) or {}).get('verified') == 'live':
+                    s['fixed'] |= ks
+    return out
+
+
+def _open_part(page, settled, day):
+    """The page with the problems fixed (verified live) or decided (skip / keep) since its check taken out, and how
+    many were decided."""
+    fixed, decided = set(), set()
+    for run, s in settled.items():
+        if run >= day:
+            fixed |= s['fixed']
+            decided |= s['decided']
+    gone = fixed | decided
+    if not gone:
+        return page, 0
+    lg, url = page.get('lang'), page.get('url')
+
+    def out(x):
+        return bool({x.get('id'), x.get('finding'), ('img', lg, x.get('image')), ('field', url, x.get('field'))}
+                    & gone)
+    n_dec = 0
+    finds = []
+    for f in page.get('findings') or []:
+        if out(f):
+            n_dec += f.get('id') in decided
+            continue
+        finds.append(f)
+    left_codes = Counter(f['code'] for f in finds)
+    probs = []
+    for x in page.get('problems') or []:
+        if page.get('findings') is not None and 'image' not in x and 'field' not in x:
+            if left_codes[x['code']] > 0:      # one problem line per remaining finding of that code
+                left_codes[x['code']] -= 1
+                probs.append(x)
+            continue
+        if out(x):
+            n_dec += bool({('img', lg, x.get('image')), ('field', url, x.get('field'))} & decided)
+            continue
+        probs.append(x)
+    return {**page, 'findings': finds, 'problems': probs}, n_dec
+
+
 def status(domain, render=True):
     """Per hotel x language: last check per activity, open problems, changes proposed / applied / verified, keyword
     coverage (share of high-priority keywords whose target page has the keyword in its title)."""
@@ -217,13 +301,14 @@ def status(domain, render=True):
     for h in reg['hotels']:
         for lg in h['paths']:
             rows[(h['slug'], lg)] = {'hotel': h['slug'], 'hotel_name': h['name'], 'lang': lg, 'last_check': {},
-                                     'open_problems': 0, 'open': {}, 'proposed': 0, 'applied': 0, 'verified': 0,
+                                     'open_problems': 0, 'open': {}, 'decided': 0, 'proposed': 0, 'applied': 0, 'verified': 0,
                                      'coverage': None, 'high_keywords': 0}
     titles_now = {}
     for act_dir in sorted(base.glob('*')) if base.exists() else []:
         if not act_dir.is_dir():
             continue
         runs = sorted(p for p in act_dir.glob('*') if (p / 'check.json').exists())
+        settled = _settled(act_dir)
         latest = {}
         for r in runs:
             chk = _json(r / 'check.json')
@@ -239,6 +324,8 @@ def status(domain, render=True):
             if not row:
                 continue
             row['last_check'][act_dir.name] = max(row['last_check'].get(act_dir.name, ''), day)
+            p, n_decided = _open_part(p, settled, day)
+            row['decided'] += n_decided
             row['open_problems'] += bool(p['problems']) and not p['kept']
             per_row[(slug, lg)].append(p)
             if act_dir.name == 'titles':
@@ -254,10 +341,12 @@ def status(domain, render=True):
                     if not row or it.get('kept'):
                         continue
                     st = res.get(it['item_id']) or {}
+                    if st.get('status') == 'written':
+                        row['applied'] += 1             # verified items were applied too
                     if st.get('verified') == 'live':
                         row['verified'] += 1
                     elif st.get('status') == 'written':
-                        row['applied'] += 1
+                        pass
                     elif c['status'] in ('proposed', 'approved'):
                         row['proposed'] += 1
                     if st.get('status') == 'written' and it['field'] == 'title':

@@ -246,12 +246,16 @@ def render_status(domain, data, render_pdf=True):
         rows.append(([r['hotel_name']] if reg['type'] == 'group' else []) + [_lname(r['lang'])] +
                     [kr.day_text(r['last_check'][a]) if a in r['last_check'] else 'not yet' for a in acts] +
                     [str((r.get('open') or {}).get(k, '')) for k in opens] +
-                    [str(r['open_problems']), str(r['proposed']), str(r['applied']), str(r['verified']),
+                    [str(r['open_problems']), str(r.get('decided', 0)), str(r['proposed']), str(r['applied']),
+                     str(r['verified']),
                      f"{r['coverage']}%" if r['coverage'] is not None else 'no keyword research'])
     cols = (['Hotel'] if reg['type'] == 'group' else []) + ['Language'] + [f'Checked: {a}' for a in acts] + \
-        opens + ['Pages with problems (all checks)', 'Proposed', 'Applied', 'Live (verified)', 'Main searches in titles']
+        opens + ['Pages with problems (all checks)', 'Decided: leave', 'Proposed', 'Applied', 'Live (verified)',
+                 'Main searches in titles']
     doc = {'hotel': owner, 'title': 'On-page Report', 'date': kr.day_text(data['generated_on']),
            'sections': [{'title': 'Where each hotel and language stands', 'why':
+                         'Open problems leave out what was fixed and seen live, and what was left on purpose '
+                         '("Decided: leave"). Applied counts every change written, including the ones seen live. '
                          '"Main searches in titles" is the share of high-priority searches whose target page has the '
                          'search in its title.', 'blocks': [{'table': {'columns': cols, 'rows': rows}}]}],
            'footer': 'Prepared by MetaHotels.'}

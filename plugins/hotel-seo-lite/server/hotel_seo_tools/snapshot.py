@@ -258,13 +258,80 @@ def _gbp(domain, h, site_host, out, reg):
     return files, rep
 
 
-def _places(h, gbp_report, out):
-    """Coordinates from the profile's address (else the hotel name and city), then nearby places."""
+def _site_place(domain, h):
+    """(lat, lon, address text) from the hotel's own Hotel / LodgingBusiness structured data in the latest crawl,
+    home page first; (None, None, '') when it has none."""
+    try:
+        crawl = group.latest_crawl(domain)
+        data = json.loads((crawl / 'crawl.json').read_text(encoding='utf-8')) if crawl else {}
+    except (OSError, ValueError):
+        return None, None, ''
+    homes = [p for ps in (h.get('paths') or {}).values() for p in (ps if isinstance(ps, list) else [ps])]
+    urls = sorted(data.get('urls') or [], key=lambda u: 0 if any(
+        str(u.get('url', '')).rstrip('/').endswith(p.rstrip('/')) for p in homes) else 1)
+    lat = lon = None
+    adr = ''
+
+    def walk(n):
+        if isinstance(n, list):
+            for x in n:
+                yield from walk(x)
+        elif isinstance(n, dict):
+            yield n
+            for x in n.get('@graph') or []:
+                yield from walk(x)
+
+    for u in urls[:200]:
+        for n in walk(u.get('json_ld') or []):
+            types = n.get('@type') if isinstance(n.get('@type'), list) else [n.get('@type')]
+            if not set(map(str, types)) & {'Hotel', 'LodgingBusiness', 'Resort', 'Motel', 'BedAndBreakfast'}:
+                continue
+            g = n.get('geo') or {}
+            if isinstance(g, dict) and g.get('latitude') not in (None, ''):
+                try:
+                    lat, lon = float(g['latitude']), float(g['longitude'])
+                except (TypeError, ValueError):
+                    pass
+            a = n.get('address')
+            if isinstance(a, dict) and not adr:
+                adr = ', '.join(str(a[k]) for k in ('streetAddress', 'addressLocality', 'addressRegion',
+                                                    'addressCountry') if isinstance(a.get(k), str) and a[k].strip())
+            elif isinstance(a, str) and not adr:
+                adr = a
+            if lat is not None:
+                return lat, lon, adr
+    return lat, lon, adr
+
+
+def _places(h, gbp_report, out, domain=''):
+    """Coordinates from the profile's address, else the hotel's own structured data (geo, then address), else its
+    name and city, else the city alone (marked approximate); then nearby places."""
     addr = ((gbp_report or {}).get('listing') or {}).get('address') or ''
-    tries = [q for q in (addr, ' '.join(x for x in (h['name'], h.get('city'), h.get('country')) if x)) if q]
-    g = next((r for r in (geo.geocode(q) for q in tries) if r.get('found')), None)
-    if not g:
-        raise Skip(f'could not place {h["name"]} on the map (tried: {"; ".join(tries)})')
+    g = geo.geocode(addr) if addr else {}
+    tried = [addr] if addr else []
+    if not g.get('found') and domain:
+        lat, lon, site_adr = _site_place(domain, h)
+        if lat is not None:
+            g = {'found': True, 'lat': lat, 'lon': lon, 'source': 'the site\'s Hotel structured data (geo)'}
+        elif site_adr:
+            tried.append(site_adr)
+            g = geo.geocode(site_adr)
+            if g.get('found'):
+                g['source'] = 'the site\'s Hotel structured data (address)'
+    if not g.get('found'):
+        for q, approx in ((' '.join(x for x in (h['name'], h.get('city'), h.get('country')) if x), False),
+                          (', '.join(x for x in (h.get('city'), h.get('country')) if x), True)):
+            if not q:
+                continue
+            tried.append(q)
+            g = geo.geocode(q)
+            if g.get('found'):
+                if approx:
+                    g['approximate'] = True
+                    g['source'] = 'the city only: the hotel itself could not be found, distances are rough'
+                break
+    if not g.get('found'):
+        raise Skip(f'could not place {h["name"]} on the map (tried: {"; ".join(tried)})')
     files = [_write(out / 'location.json', g)]
     files.append(_write(out / 'nearby.json', geo.nearby(g['lat'], g['lon'])))
     return files
@@ -450,7 +517,7 @@ def collect(domain, crawl_dir, progress=None):
             run(lb, 'index_sample', _index)
 
         gb = run(b['sources'], 'business_profile', lambda: _gbp(domain, h, site_host, hdir / 'gbp', reg))
-        run(b['sources'], 'places', lambda: _places(h, gb[1] if gb else None, hdir / 'places'))
+        run(b['sources'], 'places', lambda: _places(h, gb[1] if gb else None, hdir / 'places', domain))
         check = totals_check(hdir, [c for c in codes_all if c in h['paths']])
         if check:
             b['totals_check'] = check

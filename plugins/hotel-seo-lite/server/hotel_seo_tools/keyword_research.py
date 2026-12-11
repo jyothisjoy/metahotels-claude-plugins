@@ -325,6 +325,21 @@ def keyword_sources(domain, slug, market):
                      '/hotel-seo-lite site if it should be).')
     # Search Console: the language slice
     lang_q = _gsc_slice_queries(hsnap, lang) if lang in h['paths'] else {}
+    # The language slice is a page-folder filter: people searching in another script land on these pages too
+    # (Arabic searches on the English pages). Keep the market's own script (and Latin brand searches in non-Latin
+    # markets); the rest belongs to the market of that language.
+    script = SCRIPTS.get(lang, 'latin')
+    other_script = defaultdict(list)
+    for qk, q in list(lang_q.items()):
+        s = script_of(q['query'])
+        if s and s != script and (script == 'latin' or s != 'latin'):
+            other_script[s].append(lang_q.pop(qk))
+    if other_script:
+        by_s = {s: sorted(v, key=lambda r: -r['impressions']) for s, v in other_script.items()}
+        notes.append('Searches in another script landing on these pages, left out here: ' + '; '.join(
+            f'{s} {len(v)} (e.g. "{v[0]["query"]}", {v[0]["impressions"]} impressions)' for s, v in by_s.items())
+            + '. They show the pages in that language are not the ones ranking; use them in that language\'s '
+              'market.')
     if lang not in h['paths']:
         notes.append(f'The hotel has no {lang_name(lang)} pages, so Search Console has no {lang_name(lang)} slice.')
     prop_info = _json_read(hsnap / 'gsc' / 'all' / 'property.json', {}) or {}
@@ -360,7 +375,6 @@ def keyword_sources(domain, slug, market):
     landmarks = {k: [{'name': p['name'], 'name_local': p.get('name_local', ''), 'distance_m': p.get('distance_m')}
                      for p in v[:5]] for k, v in near.items() if k != 'hotel'}
     rivals = [p['name'] for p in (near.get('hotel') or [])[:15]]
-    script = SCRIPTS.get(lang, 'latin')
     dest = h.get('destination') or ''
     aliases = (markets.load().get('aliases') or {}).get(dest, [])
     place_names = sorted({a for a in aliases + [h.get('city', '')] if a and script_of(a) in (script, '')}
@@ -371,7 +385,10 @@ def keyword_sources(domain, slug, market):
            'hotel': {'slug': slug, 'name': h['name'], 'city': h.get('city', ''), 'destination': dest,
                      'country': h.get('country', ''), 'name_variants': name_variants(h['name']),
                      'group_name': reg['group'].get('name', '') if reg['type'] == 'group' else ''},
-           'gsc_language': {'status': 'ok' if lang_q else 'none', 'queries': top(lang_q)},
+           'gsc_language': {'status': 'ok' if lang_q else 'none', 'queries': top(lang_q),
+                            'other_script': {s: [{k: q[k] for k in ('query', 'impressions')} for q in
+                                                 sorted(v, key=lambda r: -r['impressions'])[:15]]
+                                             for s, v in other_script.items()}},
            'gsc_country': {'status': country_status, 'country_iso3': ISO3.get(cc, ''), 'queries': top(country_q)},
            'pages': {'lang': lang, 'count': len(in_lang), 'by_type': dict(by_type),
                      'main_page': next((r['url'] for r in in_lang if r['page_type'] == 'home'),

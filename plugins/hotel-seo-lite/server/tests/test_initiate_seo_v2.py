@@ -500,3 +500,18 @@ def test_unrendered_gtranslate_shortcode_is_not_the_plugin():
     hay = lg.UNRENDERED_SHORTCODE.sub(' ', '<div class="elementor-shortcode">[gtranslate]</div><link id="pll-css">')
     found = next(name for name, _, rx in lg.PLUGINS if __import__('re').search(rx, hay, 2))
     assert found == 'polylang'
+
+
+def test_places_fall_back_to_site_structured_data(tmp_path, monkeypatch):
+    from hotel_seo_tools import group as g, geo, snapshot as sn
+    crawl = tmp_path / 'crawl-2026-12-11'
+    crawl.mkdir()
+    (crawl / 'crawl.json').write_text(json.dumps({'urls': [{'url': 'https://x.com/', 'json_ld': [
+        {'@context': 'https://schema.org', '@graph': [{'@type': 'Hotel', 'geo': {'latitude': '25.6', 'longitude':
+                                                                                  '56.2'}}]}]}]}), encoding='utf-8')
+    monkeypatch.setattr(g, 'latest_crawl', lambda d: crawl)
+    monkeypatch.setattr(geo, 'geocode', lambda q: {'found': False})
+    monkeypatch.setattr(geo, 'nearby', lambda lat, lon: {'lat': lat})
+    files = sn._places({'name': 'H', 'paths': {'en': ['/']}}, None, tmp_path / 'places', 'x.com')
+    loc = json.loads(open(files[0], encoding='utf-8').read())
+    assert loc['lat'] == 25.6 and 'structured data' in loc['source']
