@@ -187,3 +187,19 @@ def test_script_cannot_break_out_of_its_tag():
     code = schema.script(n)
     assert code.count('</script>') == 1 and '<script>' not in code[10:]
     assert common.ld_of(code) == n                                       # still the same data
+
+
+def test_room_points_to_the_hotel_node_the_site_prints():
+    # #28: one Hotel node at /#hotel on every language; a /de/ room must point there, not to /de/#hotel
+    from hotel_seo_tools.onpage.activities import schema as sc
+    reg = {'group': {'site': 'https://x.com'}, 'languages': {'default': 'en', 'list': [
+        {'code': 'en', 'prefix': '/'}, {'code': 'de', 'prefix': '/de/'}]},
+        'hotels': [{'slug': 'h', 'name': 'H', 'paths': {'en': ['/'], 'de': ['/de/']}}]}
+    hotel = {'json_ld': [{'@context': 'https://schema.org', '@type': 'Hotel', '@id': 'https://x.com/#hotel'}]}
+    room_en = {'json_ld': [{'@type': 'HotelRoom', 'occupancy': {'@type': 'QuantitativeValue', 'maxValue': 3}}]}
+    recs = {'https://x.com/': hotel, 'https://x.com/room/a/': room_en}
+    assert sc.site_hotel_id(recs, [], reg, 'h', 'de') == 'https://x.com/#hotel'
+    f = {'code': 'schema_room_missing'}
+    page = {'hotel': 'h', 'lang': 'de', 'url': 'https://x.com/de/room/a/', 'h1': 'Zimmer A'}
+    n = sc.build(f, page, {}, {}, reg, None, 'https://x.com/#hotel', room_en)
+    assert n['containedInPlace'] == {'@id': 'https://x.com/#hotel'} and n['occupancy']['maxValue'] == 3

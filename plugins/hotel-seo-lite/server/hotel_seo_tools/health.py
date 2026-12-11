@@ -11,6 +11,7 @@ DESKTOP_COPY = paths.HOME / 'server-lite'
 
 def _row(name, ok, detail, fix=''):
     return {'check': name, 'ok': bool(ok), 'detail': detail, 'fix': '' if ok else fix}
+    # a row may also carry warn=True: ok, but worth a look (shown as WARN, keeps its fix text)
 
 
 def _refresh(token_file, scopes):
@@ -101,7 +102,15 @@ def check_keys_and_sites():
                          'nearby_places uses OpenStreetMap only.',
              'serper': 'Add SERPER_API=... to the work folder .env (serper.dev). Needed for serp_check.'}
     for name, ok, why in apikeys.status():
-        rows.append(_row(f'API key: {name}', ok, why, fixes.get(name, '')))
+        if name == 'moz':
+            # no lite command uses Moz: never fails the check
+            rows.append(_row('API key: moz', True, ('set up: ' if ok else 'optional, not used by hotel-seo-lite: ')
+                             + why))
+            continue
+        row = _row(f'API key: {name}', ok, why, fixes.get(name, ''))
+        if name == 'serper' and not ok and 'no credits' in why:
+            row.update(ok=True, warn=True, fix='Top up at serper.dev before serp_check.')
+        rows.append(row)
     s = sites.summary()
     if not s.get('found'):
         rows.append(_row('sites.csv (site MCP logins)', True, f"optional, not found: {s.get('file')} (needed for "
@@ -148,7 +157,8 @@ def run(google=True):
 def as_table(result):
     lines = [f"hotel-seo-lite {result['version']}: {'all good' if result['all_ok'] else 'needs attention'}", '']
     for r in result['checks']:
-        mark = 'OK  ' if r['ok'] else ('INFO' if r['check'] == 'LibreCrawl running' else 'FAIL')
+        mark = ('WARN' if r.get('warn') else 'OK  ') if r['ok'] else \
+            ('INFO' if r['check'] == 'LibreCrawl running' else 'FAIL')
         lines.append(f"[{mark}] {r['check']}: {r['detail']}")
         if r['fix']:
             lines.append(f"       fix: {r['fix']}")

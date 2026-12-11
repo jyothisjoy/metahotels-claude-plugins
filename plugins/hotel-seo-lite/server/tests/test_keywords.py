@@ -381,3 +381,12 @@ def test_pdf_renders_arabic_and_cyrillic(tmp_path):
         pytest.skip(f'Chromium not available: {e}')
     assert res['file'].endswith('Keyword Research - Sea View Resort - 5 Dec 2026.pdf')
     assert (tmp_path / 'Keyword Research - Sea View Resort - 5 Dec 2026.pdf').stat().st_size > 5000
+
+
+def test_month_span_and_plain_english():
+    from hotel_seo_tools import keyword_research as kr
+    assert kr.month_span([6, 7, 8]) == 'Jun to Aug'
+    assert kr.month_span([12, 1, 2]) == 'Dec to Feb'
+    assert kr.month_span([1, 6, 12]) == 'Dec to Jan and Jun'
+    assert kr.plain_english('dibba mountain park resort') and not kr.plain_english('hôtel dibba')
+    assert not kr.plain_english('фуджейра')

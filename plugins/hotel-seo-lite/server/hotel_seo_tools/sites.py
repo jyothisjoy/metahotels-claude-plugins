@@ -32,7 +32,11 @@ READ_PREFIXES = ('get-', 'list-', 'seo-get-', 'elementor-get-', 'elementor-list-
                  'polylang-list-', 'redirects-list', 'discover-abilities', 'get-ability-info')
 # Read-only tools whose names don't start with a read prefix. Nov 2026: find-text and resolve-url were treated as
 # writes, so execute's read-only planning pass could not call them and parked every text fix it needed them for.
-READ_NAMES = {'content-integrations-status', 'get-site-settings', 'find-text', 'resolve-url', 'redirects-404-log'}
+READ_NAMES = {'content-integrations-status', 'get-site-settings', 'find-text', 'resolve-url', 'redirects-404-log',
+              'litespeed-get-settings', 'site-health'}
+# Tools a site's MCP server itself declared read-only (MCP annotation readOnlyHint, not destructive) when its tools
+# were listed. The name lists above are the fallback for servers that send no annotations.
+DECLARED_READ = set()
 
 
 def csv_path():
@@ -187,7 +191,7 @@ def is_read_tool(tool, args=None):
     t = short(tool)
     if t == 'execute-ability':
         return bool(ability_name(args))
-    return t in READ_NAMES or t.startswith(READ_PREFIXES)
+    return t in READ_NAMES or t in DECLARED_READ or t.startswith(READ_PREFIXES)
 
 
 async def _session_do(row, fn):
@@ -262,6 +266,11 @@ def tools(site):
     """[{name, short, read_only, description, input_schema}] for the site's MCP server."""
     async def fn(session):
         res = await session.list_tools()
+        for t in res.tools:
+            ann = getattr(t, 'annotations', None)
+            if ann is not None and getattr(ann, 'readOnlyHint', None) is True and \
+                    getattr(ann, 'destructiveHint', None) is not True:
+                DECLARED_READ.add(short(t.name))
         return [{'name': t.name, 'short': short(t.name), 'read_only': is_read_tool(t.name),
                  'description': (t.description or '')[:500], 'input_schema': t.inputSchema} for t in res.tools]
     return _with_session(site, fn)[1]

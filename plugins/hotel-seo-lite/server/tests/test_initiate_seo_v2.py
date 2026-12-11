@@ -493,3 +493,10 @@ def test_collect_slices_add_up(request, tmp_path, monkeypatch, fixture):
                 for sl in ('all', 'en', 'ar', 'ru')}
         assert sums == {'all': 15, 'en': 5, 'ar': 5, 'ru': 5}
     assert 'keywords' not in json.dumps(m['hotels'])                  # Keyword Planner is no longer in the snapshot
+
+
+def test_unrendered_gtranslate_shortcode_is_not_the_plugin():
+    from hotel_seo_tools import languages as lg
+    hay = lg.UNRENDERED_SHORTCODE.sub(' ', '<div class="elementor-shortcode">[gtranslate]</div><link id="pll-css">')
+    found = next(name for name, _, rx in lg.PLUGINS if __import__('re').search(rx, hay, 2))
+    assert found == 'polylang'

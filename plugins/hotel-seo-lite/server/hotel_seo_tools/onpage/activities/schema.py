@@ -179,10 +179,32 @@ def build_hotel(page, rec, listing, reg, existing=None, main_rec=None, missing=N
     return out
 
 
-def build(f, page, rec, listing, reg, main_rec=None):
-    """The node a finding's fix prints (description added from the draft), or None."""
+def site_hotel_id(recs, pages, reg, slug, lang):
+    """The @id of the Hotel node the site already prints for this hotel: on its home page in this language, else in
+    the main language, else the one existing room blocks point to; hotel_id() only when the site has none. A room
+    block must point to a node that exists, or Google cannot join room and hotel."""
+    default = common.lang_of(reg)
+    for u in (_home(reg, slug, lang), _home(reg, slug, default)):
+        n = _node(recs.get(u), PROPERTY)
+        if n and isinstance(n.get('@id'), str) and n['@id']:
+            return n['@id']
+    for p in pages:
+        if p.get('hotel') != slug:
+            continue
+        for ts, n in common.nodes((recs.get(p['url']) or {}).get('json_ld') or []):
+            if ts & ROOM:
+                ref = n.get('containedInPlace') or n.get('isPartOf')
+                if isinstance(ref, dict) and isinstance(ref.get('@id'), str) and ref['@id']:
+                    return ref['@id']
+    return hotel_id(reg, slug, lang)
+
+
+def build(f, page, rec, listing, reg, main_rec=None, hid_ref='', room_rec=None):
+    """The node a finding's fix prints (description added from the draft), or None. hid_ref: the @id of the hotel
+    node the site prints (site_hotel_id); room_rec: the main-language version of a room page, whose HotelRoom facts
+    (occupancy, floor size, bed) are copied."""
     code = f['code']
-    hid = {'@id': hotel_id(reg, page['hotel'], page['lang'])}
+    hid = {'@id': hid_ref or hotel_id(reg, page['hotel'], page['lang'])}
     if code in ('schema_hotel_missing', 'schema_hotel_incomplete'):
         return build_hotel(page, rec, listing, reg, _node(rec, PROPERTY), main_rec, f.get('missing'))
     name = (rec or {}).get('h1') or page.get('h1') or ''
@@ -191,6 +213,10 @@ def build(f, page, rec, listing, reg, main_rec=None):
     if code == 'schema_room_missing':
         n = {'@context': 'https://schema.org', '@type': 'HotelRoom', 'name': name, 'url': page['url'],
              'containedInPlace': hid}
+        main_room = _node(room_rec, ROOM)
+        for k in ('occupancy', 'floorSize', 'bed', 'numberOfBedrooms', 'amenityFeature'):
+            if main_room and main_room.get(k) not in (None, '', [], {}):
+                n[k] = main_room[k]
     elif code == 'schema_restaurant_missing':
         adr = address(listing)
         if not adr:
@@ -346,7 +372,11 @@ def check(ctx):
     for f in found:
         p = next(x for x in ctx.pages if x['url'] == f['url'])
         main_rec = recs.get(_home(reg, p['hotel'], common.lang_of(reg)))
-        node = build(f, p, recs.get(p['url']), listings.get(p['hotel']) or {}, reg, main_rec)             if f['fix'] == 'schema' else None
+        twin = next((x for x in ctx.pages if x.get('cluster') == p.get('cluster') and x['lang'] == common.lang_of(reg)
+                     and x['url'] != p['url']), None) if p.get('cluster') else None
+        node = build(f, p, recs.get(p['url']), listings.get(p['hotel']) or {}, reg, main_rec,
+                     site_hotel_id(recs, ctx.pages, reg, p['hotel'], p['lang']),
+                     recs.get(twin['url']) if twin else None)             if f['fix'] == 'schema' else None
         f['suggested'] = node
         if f['fix'] == 'schema' and node is None:
             f['fix'] = 'manual'

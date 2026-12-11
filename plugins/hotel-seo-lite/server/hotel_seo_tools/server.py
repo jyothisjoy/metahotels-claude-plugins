@@ -8,6 +8,7 @@ Long tasks (crawls take 10-30 min) run as background jobs: the tool waits up to 
 job id that job_status picks up. That keeps every call inside client timeouts, including the desktop app's.
 """
 import csv
+import json
 from concurrent.futures import ThreadPoolExecutor
 import threading
 import time
@@ -42,7 +43,8 @@ def _start_job(kind, fn, *args, **kwargs):
 
     if kind == 'crawl':
         kwargs['progress'] = progress
-    elif kind in ('serp', 'index_status', 'snapshot', 'keywords', 'keyword_serp', 'onpage_apply', 'onpage_undo'):
+    elif kind in ('serp', 'index_status', 'snapshot', 'keywords', 'keyword_serp', 'onpage_apply', 'onpage_undo',
+                  'onpage_verify'):
         kwargs['progress'] = lambda msg: job.__setitem__('progress', msg)
 
     def run():
@@ -68,6 +70,8 @@ def _wait(job, wait_seconds):
     if job['state'] == 'running':
         out['progress'] = job['progress']
         out['next'] = f'Call job_status("{job["id"]}") to keep waiting.'
+        if wait_seconds > MAX_WAIT:
+            out['note'] = f'Each call waits at most {MAX_WAIT} s (to stay inside the client\'s tool timeout).'
     elif job['state'] == 'done':
         out['result'] = job['result']
     else:
@@ -100,7 +104,8 @@ def crawl_site(url: str, out_dir: str, js: bool = False, max_urls: int = 0, wait
 
 @mcp.tool()
 def job_status(job_id: str, wait_seconds: int = 45) -> dict:
-    """Wait for a background job (crawl, custom search, redirect test) and return its result."""
+    """Wait for a background job (crawl, custom search, redirect test) and return its result. Each call waits at
+    most 50 s, whatever wait_seconds says (client tool timeouts): call again while state is running."""
     job = _jobs.get(job_id)
     if not job:
         return {'error': f'unknown job {job_id}. Jobs are lost if the MCP server restarted; '
@@ -181,6 +186,19 @@ def detect_languages(crawl_dir: str, fetch_home: bool = True) -> dict:
     translations.json. fetch_home: fetch the homepage once (kept as <crawl>/home.html) to recognise the plugin."""
     from . import languages
     info = _off_loop(languages.detect, crawl_dir, fetch=fetch_home)
+    # the site's own WordPress MCP is the source of truth for the translation plugin when it can be reached
+    try:
+        from .onpage import capabilities as _caps
+        host = languages.host_of(info.get('site') or languages.load_crawl(crawl_dir)[1])
+        st = _off_loop(_caps._status_info, host, [t['short'] for t in _off_loop(sites.tools, host)])
+        if st.get('language_plugin') == 'Polylang' and info.get('plugin') != 'polylang':
+            info['warnings'] = [w for w in info.get('warnings') or [] if 'JavaScript translation tool' not in w]
+            info['plugin_from_crawl'], info['plugin'] = info.get('plugin'), 'polylang'
+            info['plugin_source'] = 'site MCP (content-integrations-status)'
+            (paths.resolve(crawl_dir) / 'languages.json').write_text(
+                json.dumps(info, indent=1, ensure_ascii=False), encoding='utf-8')
+    except Exception:  # noqa: BLE001 - no sites.csv row or no MCP: the crawl's answer stands
+        pass
     cl = languages.clusters(crawl_dir, info)
     return {**info, 'translations': {'file': str(paths.resolve(crawl_dir) / 'translations.json'), **cl['counts']}}
 

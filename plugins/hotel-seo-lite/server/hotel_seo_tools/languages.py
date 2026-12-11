@@ -35,13 +35,16 @@ NAMES = {'en': 'English', 'ar': 'Arabic', 'ru': 'Russian', 'de': 'German', 'fr':
          'ur': 'Urdu', 'he': 'Hebrew', 'kk': 'Kazakh'}
 
 # Translation plugins, from the homepage HTML (and the generator meta tag LibreCrawl keeps for every page).
-PLUGINS = [  # (plugin, mode it implies, regex); first match wins
-    ('weglot', 'js', r'weglot'),
-    ('gtranslate', 'js', r'gtranslate|translate\.google\.com/translate_a/element\.js|google_translate_element'),
+PLUGINS = [  # (plugin, mode it implies, regex); first match wins: the server-side (folder) plugins come first, so a
+    # leftover JavaScript tool never names the plugin of a site that has language folders
     ('wpml', None, r'\bWPML\b|sitepress-multilingual|wpml-ls|icl_lang'),
     ('polylang', None, r'polylang|\bpll_|pll-'),
     ('translatepress', None, r'translatepress|\btrp-|data-trp'),
+    ('weglot', 'js', r'weglot'),
+    ('gtranslate', 'js', r'gtranslate|translate\.google\.com/translate_a/element\.js|google_translate_element'),
 ]
+# A shortcode printed as text ("[gtranslate]" in an Elementor shortcode widget) means its plugin is NOT active.
+UNRENDERED_SHORTCODE = re.compile(r'\[(?:gtranslate|weglot[\w-]*|google[_-]translate[\w-]*)[^\]]*\]', re.I)
 
 
 # ---------------------------------------------------------------- helpers
@@ -196,7 +199,7 @@ def detect(crawl_dir, fetch=True, save=True):
     # plugin and mode
     html = home_html(crawl_dir, site, fetch)
     generators = ' '.join({str(u.get('generator') or '') for u in pages})
-    hay = html + ' ' + generators
+    hay = UNRENDERED_SHORTCODE.sub(' ', html + ' ' + generators)
     plugin, js_mode = 'unknown', False
     for name, mode, rx in PLUGINS:
         if re.search(rx, hay, re.I):

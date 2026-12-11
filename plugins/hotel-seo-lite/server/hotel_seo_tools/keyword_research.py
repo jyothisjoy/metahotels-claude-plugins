@@ -486,11 +486,30 @@ def _trend(monthly):
             mm = re.match(r'\d{4}-(\d{2})', months[i] or '')
             if mm and 1 <= int(mm.group(1)) <= 12:
                 names.append(int(mm.group(1)))
-        if names:
-            names = sorted(set(names))
-            peak_text = 'peaks ' + (f'{MONTHS[names[0] - 1]} to {MONTHS[names[-1] - 1]}' if len(names) > 1
-                                    else MONTHS[names[0] - 1])
+        # a real season: the peak stands out and most of the year stays below it (flat series with a few empty
+        # months read as "peaks Jan to Dec" before)
+        busy = sum(1 for v in vals if v >= 1.3 * avg)
+        if names and busy <= 8 and max(vals) >= 20:
+            peak_text = 'peaks ' + month_span(names)
     return trend, peak_text, round(peak_avg)
+
+
+def month_span(months):
+    """Month numbers as words: runs joined ('Jun to Aug'), runs over the new year kept together ('Dec to Feb'),
+    separate months listed ('Jan, Jun and Dec')."""
+    ms = sorted(set(int(m) for m in months if 1 <= int(m) <= 12))
+    if not ms:
+        return ''
+    runs = []
+    for m in ms:
+        if runs and m == runs[-1][-1] + 1:
+            runs[-1].append(m)
+        else:
+            runs.append([m])
+    if len(runs) > 1 and runs[0][0] == 1 and runs[-1][-1] == 12:      # Dec-Jan wrap
+        runs[0] = runs.pop() + runs[0]
+    words = [MONTHS[r[0] - 1] if len(r) == 1 else f'{MONTHS[r[0] - 1]} to {MONTHS[r[-1] - 1]}' for r in runs]
+    return words[0] if len(words) == 1 else ', '.join(words[:-1]) + ' and ' + words[-1]
 
 
 def keyword_expand(domain, slug, market, refresh=False, progress=None):
@@ -1198,9 +1217,17 @@ def _missing_meanings(data, meanings):
         if mk['lang'] == 'en':
             continue
         for t in mk['top']:
+            if plain_english(t['keyword']):
+                continue                    # an English search kept in another market is its own meaning
             if not (t.get('english') or meanings.get(t['keyword'])):
                 out.append(t['keyword'])
     return sorted(set(out))
+
+
+def plain_english(text):
+    """Latin letters only, with no accents (and digits, spaces, punctuation): read as English as written."""
+    s = str(text or '')
+    return bool(re.search(r'[A-Za-z]', s)) and all(c.isascii() for c in s)
 
 
 def lint_narrative(texts):
@@ -1223,7 +1250,8 @@ def _doc_hotel(data, narr, day):
     """The list-PDF JSON for one hotel (pdf.py: list.html.j2)."""
     meanings = narr.get('meanings') or {}
     briefs = narr.get('briefs') or {}
-    en = lambda t: t.get('english') or meanings.get(t['keyword']) or ''   # noqa: E731
+    en = lambda t: t.get('english') or meanings.get(t['keyword']) or (t['keyword'] if plain_english(t['keyword'])  # noqa: E731
+                                                                       else '')
     secs = []
     secs.append({'title': 'Summary', 'blocks': [{'ul': narr['summary']}]})
     rows = []

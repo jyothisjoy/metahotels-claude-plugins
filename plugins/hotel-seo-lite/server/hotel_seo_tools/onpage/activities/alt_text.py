@@ -620,7 +620,10 @@ def public_value(page_html, item):
 
 
 def purge_ids(items):
-    return sorted({pid for it in items for pid in (it.get('checks') or {}).get('page_ids') or []})
+    """[] = purge the whole site. An image is shown on many pages, and Elementor keeps each widget's HTML in its
+    element cache; only a full purge clears that (with the page cache and Elementor's files), so the new alt text
+    shows everywhere."""
+    return []
 
 
 def status_count(pages):
