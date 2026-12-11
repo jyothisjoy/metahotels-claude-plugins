@@ -227,7 +227,7 @@ def check(ctx):
                                         extra={**base, 'sentences': list(dict.fromkeys(past_month))[:6],
                                                'owner_post': owner, 'owner_type': otype}))
         # a post about an event whose date has passed ("Eid Al Etihad 2026" after 3 December 2026)
-        if p['page_type'] in ('blog', 'post', 'news', 'article', 'other') and EVENT_WORDS.search(f'{title} {h1}'):
+        if p['page_type'] in ('blog-post', 'blog', 'post', 'news', 'article', 'other') and EVENT_WORDS.search(f'{title} {h1}'):
             ds = _dates(f'{title} {h1} ' + ' '.join(sents[:12]))
             if ds and max(ds) < now:
                 found.append(common.finding('fresh_event_past', p, f'"{(h1 or title)[:80]}": last date {max(ds)}',

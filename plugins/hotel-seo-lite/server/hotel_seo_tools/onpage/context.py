@@ -208,4 +208,13 @@ def site_corpus(domain):
     st = crawl / 'site_text.json'
     if st.exists():
         parts += list(json.loads(st.read_text(encoding='utf-8')).values())
+    # the pages as read from the public site today (re-read after 2 hours or after a change): a fact made live
+    # since the crawl (a room size added in Chrome) counts without a new crawl
+    from .activities import common
+    d = common.html_cache_dir(domain)
+    for f in sorted(d.glob('*.html')) if d.exists() else []:
+        try:
+            parts.append(common.parse(f.read_text(encoding='utf-8'))['text'])
+        except (OSError, ValueError):
+            continue
     return facts.norm(' \n '.join(map(str, parts)))

@@ -132,6 +132,23 @@ def _missing_basics(text, lang):
     return out
 
 
+def _list_facts(name, text):
+    """What the room list page says about this room: the figures (guests, size, beds) in the text after its name."""
+    name = str(name or '').strip()
+    if len(name) < 4 or not text:
+        return []
+    out = []
+    for m in re.finditer(re.escape(name), text, re.I):
+        chunk = text[m.end():m.end() + 260]
+        for s in re.split(r'(?<=[.!?。！？؟])\s+|\s{2,}|\n', chunk):
+            s = s.strip()
+            if not re.search(r'\d', s) or re.search(r'@|\+\d{3}|https?://|[23456789CFGHJMPQRVWX]{4}\+', s):
+                continue                        # contact lines of the footer, not facts about the room
+            if not any(s in o or o in s for o in out):
+                out.append(s[:160])
+    return out[:6]
+
+
 def _is_list(url, urls):
     return bool(PAGED.search(url)) or any(o != url and o.startswith(url) for o in urls)
 
@@ -160,6 +177,13 @@ def check(ctx):
         for s in tpl & sents[u]:
             own[u] = own[u].replace(s, ' ')
         sents[u] -= tpl
+    # the room list pages (Accommodation, /rooms/): they often state what a room page leaves out ("sleeps 4")
+    lists = [p for p in ctx.pages if p['page_type'] == 'rooms' or (p['page_type'] == 'room' and p['url'] not in
+                                                                     {r['url'] for r in rooms})]
+    list_text = defaultdict(str)
+    for lp, h in _pages_html(ctx.domain, lists).items():
+        lpage = next(x for x in lists if x['url'] == lp)
+        list_text[(lpage['lang'], lpage['hotel'])] += ' \n ' + common.parse(h or '')['text']
     found = []
     default = common.lang_of(ctx.reg)
     for p in rooms:
@@ -178,8 +202,9 @@ def check(ctx):
         miss = _missing_basics(text, lg)
         if miss:
             problems.append('missing: ' + ', '.join(miss))
+        h1 = next((t for lvl, t, _ in common.parse(pages.get(u) or '')['headings'] if lvl == 1), '')
         extra = {'now': body.get(u, '')[:1500], 'words': n, 'copy_of': [o for o, _ in copy_of], 'missing': miss or [],
-                 'h1_now': next((t for lvl, t, _ in common.parse(pages.get(u) or '')['headings'] if lvl == 1), '')}
+                 'h1_now': h1, 'list_facts': _list_facts(h1, list_text.get((lg, p['hotel']), ''))}
         if problems:
             found.append(common.finding('room_text', p, '; '.join(problems), fix='draft', extra=extra))
         page = pages.get(u) or ''
@@ -212,7 +237,8 @@ def _ctx(f, p):
     return {'now': f.get('now', ''), 'words': f.get('words'), 'missing': f.get('missing') or [],
             'copy_of': f.get('copy_of') or [], 'write_in': common.lname(lang),
             'facts_on_site': [s for s in re.split(r'(?<=[.!?。！？؟])\s+', f.get('now', ''))
-                              if SIZE.search(s) or re.search(r'\d', s)][:12],
+                              if SIZE.search(s) or re.search(r'\d', s)][:12] +
+                             [f'(room list page) {s}' for s in f.get('list_facts') or []],
             'hotel_facts': fs[:30],
             'keywords': [k.get('keyword') if isinstance(k, dict) else k for k in p.get('keywords') or []][:5]}
 

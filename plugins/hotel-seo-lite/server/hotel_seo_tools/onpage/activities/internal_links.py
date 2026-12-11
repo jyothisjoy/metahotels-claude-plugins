@@ -119,6 +119,23 @@ def check(ctx):
         if u not in rows and languages.host_of(u) == host and st.startswith(('3', '4', '5')) and                 not SYSTEM.search(languages.path_of(u)):
             rows[u] = {'url': u, 'hotel': '', 'lang': languages.lang_of_path(languages.path_of(u), info),
                        'cluster': '', 'page_type': 'other', 'status': st}
+    # the crawl keeps the final status of a redirected address (200) and the hop as the address itself; its
+    # inlinks_3xx.csv has the real first hop and where it ends
+    hops = {}
+    crawl_dir = group.latest_crawl(ctx.domain)
+    f3 = crawl_dir / 'inlinks_3xx.csv' if crawl_dir else None
+    if f3 and f3.exists():
+        import csv
+        with open(f3, encoding='utf-8-sig', newline='') as fh:
+            for r in csv.DictReader(fh):
+                if str(r.get('first_hop_status') or '').startswith('3') and r.get('target_url'):
+                    hops[r['target_url']] = r.get('redirects_to') or ''
+    for u, fin in hops.items():
+        if u in rows:
+            rows[u] = {**rows[u], 'status': '301'}
+        elif languages.host_of(u) == host:
+            rows[u] = {'url': u, 'hotel': '', 'lang': languages.lang_of_path(languages.path_of(u), info),
+                       'cluster': '', 'page_type': 'other', 'status': '301'}
     by_url = {p['url']: p for p in ctx.pages}
     depth = _depths(rows, links, info)
     inl = defaultdict(set)
@@ -161,7 +178,7 @@ def check(ctx):
                     extra={'old': t, 'placement': place}, key_parts=(t,)))
             elif st.startswith('3'):
                 final = (recs.get(t) or {}).get('redirects') or []
-                final = next((h['url'] for h in reversed(final) if h.get('url') and h['url'] != t), '')
+                final = hops.get(t) or next((h['url'] for h in reversed(final) if h.get('url') and h['url'] != t), '')
                 found.append(common.finding('link_to_redirect', p, f'{languages.path_of(t)} redirects'
                                             + (f' to {languages.path_of(final)}' if final else ''),
                                             fix='swap' if final else 'manual', suggested=final or None,

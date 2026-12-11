@@ -271,9 +271,16 @@ def script(n):
 
 # ---------------------------------------------------------------- check
 
+ARTICLE_TYPES = {'blog', 'post', 'article', 'news', 'blog-post'}
+
+
 def _faq_shown(rec, page):
+    """An FAQ page, or three or more question headings on a page that is not an article (a blog post's headings
+    phrased as questions are its sections, not an FAQ)."""
     if page['page_type'] == 'faq':
         return True
+    if page['page_type'] in ARTICLE_TYPES or '/blog/' in languages.path_of(page['url']):
+        return False
     hs = list((rec or {}).get('h2') or []) + list((rec or {}).get('h3') or [])
     return sum(1 for h in hs if str(h).strip().endswith(('?', '؟'))) >= 3
 
