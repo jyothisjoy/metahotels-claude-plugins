@@ -269,7 +269,14 @@ def test_markets():
     assert markets.destination('Sheikh Zayed Road, Dubai') == 'dubai'
     assert markets.destination('Paris') == ''
     dest, ms = markets.defaults('Dahab')
-    assert dest == 'dahab' and ms[0] == {'country': 'RU', 'lang': 'ru'}
+    assert dest == 'dahab' and ms[0] == {'country': 'KZ', 'lang': 'ru'}
+    # every site language gets a market (#8); Russia is swapped for Kazakhstan (#14)
+    dest, ms = markets.defaults('Dibba Al-Fujairah', 'AE', langs=['en', 'ar', 'ru', 'es', 'fr', 'zh', 'de'])
+    assert {m['lang'] for m in ms} == {'en', 'ar', 'ru', 'es', 'fr', 'zh', 'de'}
+    assert {'country': 'KZ', 'lang': 'ru'} in ms and {'country': 'AE', 'lang': 'ar'} in ms
+    assert not any(m['country'] == 'RU' for m in ms) and len(ms) <= 7
+    dest, ms = markets.defaults('Hurghada', 'EG', langs=['en', 'ar', 'zh'])
+    assert {'zh', 'ar'} <= {m['lang'] for m in ms} and len(ms) <= 7
     dest, ms = markets.defaults('Amman', 'Jordan')
     assert dest == '' and ms == [{'country': 'JO', 'lang': 'ar'}, {'country': 'GB', 'lang': 'en'}]
     assert all(len(markets.defaults(c)[1]) <= 7 for c in ('Dubai', 'Hurghada', 'Cairo'))

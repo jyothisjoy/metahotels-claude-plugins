@@ -50,8 +50,8 @@ questions with answers; Organization: name, url, the hotels).
   know, in the page head). The page's other structured data is not touched. Where the SEO plugin already prints a
   Hotel block, the new one uses the same `@id`, so Google reads them as one hotel.
 - A page that already shows the same block is skipped.
-- Without a snippet tool, each block is a web-team task with the JSON-LD ready to paste.
-- Breadcrumbs and page languages are SEO and language plugin settings: web-team tasks with the steps.
+- Without a snippet tool, each block is a Chrome task with the JSON-LD ready to paste.
+- Breadcrumbs and page languages are SEO and language plugin settings: Chrome tasks with the steps.
 - **Undo doesn't remove a snippet.** To take one off, unpublish or delete it in WordPress (Elementor > Custom
   Code). The batch file names each snippet.
 

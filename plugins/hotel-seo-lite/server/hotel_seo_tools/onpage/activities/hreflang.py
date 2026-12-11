@@ -13,7 +13,7 @@ check, from the crawl and translations.json (the clusters of pages that are the 
 Pages that exist in some languages only go to the "missing translations" list (not fixed here).
 
 draft: the code decides every fix; Claude explains each finding in plain words ("why") or skips it with a reason.
-apply: link_translations and the canonical field; plugin settings are web-team tasks with the steps.
+apply: link_translations and the canonical field; plugin settings are Chrome tasks with the steps.
 """
 import json
 from collections import defaultdict

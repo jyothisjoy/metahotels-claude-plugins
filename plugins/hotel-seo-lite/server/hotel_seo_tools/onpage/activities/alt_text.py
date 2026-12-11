@@ -12,8 +12,8 @@ the page's language, at most 125 characters; a keyword only when it truly descri
 
 apply: the media library's alt field (write_media_alt). When the site shares one media item across languages
 (capabilities: media_shared_across_languages), only the default language is written; the other languages become
-web-team tasks with the text ready to paste once media translation is on. Images whose alt text the page builder
-sets on the page itself, and images that are not in the media library, are web-team tasks too.
+Chrome tasks with the text ready to paste once media translation is on. Images whose alt text the page builder
+sets on the page itself, and images that are not in the media library, are Chrome tasks too.
 """
 import base64
 import hashlib
@@ -27,7 +27,7 @@ from datetime import datetime
 from ... import copylint, facts, group, languages, paths, sites
 from ... import keyword_research as kr
 from .. import capabilities
-from . import Activity, register
+from . import Activity, common, register
 from .titles import claims, has_keyword, wrong_language
 
 NAME = 'alt-text'
@@ -61,7 +61,7 @@ RULES = ('Look at every image before you describe it: call onpage_image(domain, 
          'One draft per image and language: {"image": <key>, "lang": "ar", "alt": "...", "why": "..."}. '
          'A purely decorative image: {"image": <key>, "lang": ..., "decorative": true, "why": "..."}. '
          'When media are shared across languages, still write every language: the other languages become tasks '
-         'for the web team with your text ready to paste.')
+         'for Claude in Chrome with your text ready to paste.')
 
 
 # ---------------------------------------------------------------- images
@@ -122,6 +122,32 @@ def decorative(img, src, site_host, media=None):
     return ''
 
 
+def _truthy(v):
+    """The crawl stores flags as text ("True" / "False"): bool("False") would be True."""
+    if isinstance(v, str):
+        return v.strip().lower() in ('true', '1', 'yes')
+    return bool(v)
+
+
+def _lazy(imgs):
+    """Does the crawl only see lazy-load placeholders on this page (src="data:..." with no real address)?"""
+    return any(str(i.get('src') or '').startswith('data:') and not _srcs(i) for i in imgs) or \
+        any(i.get('data_lazyloaded') or i.get('data-lazyloaded') for i in imgs)
+
+
+def page_images(html_text):
+    """The <img> tags of a page's HTML with their lazy-load attributes (data-src, data-srcset...), as crawl-style
+    dicts: keys with '_' for '-', has_alt when the tag carries an alt attribute."""
+    p = _Imgs().P()
+    p.feed(html_text or '')
+    out = []
+    for img in p.imgs:
+        img = dict(img)
+        img['has_alt'] = 'alt' in img
+        out.append(img)
+    return out
+
+
 def _crawl_images(domain):
     """{page url: [img dicts]} from the latest crawl."""
     crawl = group.latest_crawl(domain)
@@ -173,14 +199,25 @@ def check(ctx):
     reg = ctx.reg
     default = reg['languages']['default']
     shared = caps.get('media_shared_across_languages', 'unknown') if caps.get('connected') else 'unknown'
+    # the owner keeps one image for every language on purpose: only the main language is checked and written
+    main_only = (reg.get('group') or {}).get('media_translation') == 'off'
     site_host = languages.host_of((reg.get('group') or {}).get('site') or str(ctx.domain))
     crawl = _crawl_images(ctx.domain)
     lib, lib_note = _library(caps, sorted({p['lang'] for p in ctx.pages}), shared)
     pages = []
     for p in ctx.pages:
+        if main_only and p['lang'] != default:
+            continue
         brands = p['brand_names'] + ([p['group_name']] if p.get('group_name') else [])
         imgs, seen, left_out = [], set(), Counter()
-        for img in crawl.get(p['url'], []):
+        found = crawl.get(p['url'], [])
+        if found and _lazy(found):
+            # the crawl keeps only src: with lazy loading (LiteSpeed and others) every photo is a data: placeholder,
+            # so read the page itself, where data-src / data-srcset carry the real addresses
+            live = page_images(common.page_html(ctx.domain, p['url']))
+            if live:
+                found = live
+        for img in found:
             cands = _srcs(img)
             if not cands:
                 continue
@@ -197,7 +234,7 @@ def check(ctx):
             alt = re.sub(r'\s+', ' ', str(img.get('alt') or '')).strip()
             small = sorted((w, urllib.parse.urljoin(p['url'], u)) for u, w in cands[1:] if w and w >= 300)
             imgs.append({'key': key, 'src': src, 'file': SIZE_SUFFIX.sub('', _file(src)), 'alt': alt,
-                         'has_alt': bool(img.get('has_alt', bool(alt))),
+                         'has_alt': _truthy(img.get('has_alt', bool(alt))),
                          'attachment_id': (media or {}).get('attachment_id'),
                          'library_alt': (media or {}).get('alt') if media else None,
                          'width': _int((media or {}).get('width')) or _int(img.get('width')),
@@ -210,7 +247,8 @@ def check(ctx):
                                                                          'priority', 'english', 'from_lang')}
                                    for kw in (p.get('keywords') or [])[:6]],
                       'images': imgs, 'left_out': dict(left_out), 'problems': [], 'kept': '',
-                      'media_shared': shared, 'default_lang': default, 'library_note': lib_note})
+                      'media_shared': shared, 'default_lang': default, 'library_note': lib_note,
+                      'main_language_only': main_only})
     # same text on different images, per language
     by_text = defaultdict(set)
     for pg in pages:
@@ -291,7 +329,7 @@ def worklist(chk):
                           'needs': ['alt'] if v['problems'] else [],
                           'problems': [PLAIN[c] for c in sorted(v['problems'])],
                           'keywords': v['keywords'][:5], 'keyword_source': v['keyword_source'],
-                          'written_by': 'web team (media shared across languages)' if
+                          'written_by': 'Chrome (media shared across languages)' if
                           shared != 'per-language' and lang != default else 'apply'})
         out.append({'image': key, 'file': e['file'], 'src': e['src'], 'cluster': e['cluster'],
                     'page_type': e['page_type'], 'hotel': ', '.join(sorted(e['hotels'])),
@@ -622,7 +660,7 @@ def _change_table(its):
     rows = []
     for it in sorted(its, key=lambda x: ((x.get('checks') or {}).get('file', ''), x['lang'])):
         ch = it.get('checks') or {}
-        status = ' (web team)' if it['manual'] else ''
+        status = ' (Chrome)' if it['manual'] else ''
         rows.append([ch.get('file', ''), _lname(it['lang']), ch.get('shown_alt') or '(none)', it['new'] + status,
                      it['keyword'] or '', it['why']])
     return ['Image', 'Language', 'Now', 'Proposed', 'Search it describes', 'Why'], rows
@@ -650,13 +688,16 @@ def _method(chk, c):
            f'Left out {left} decorative images: icons, spacers, tracking pixels and images from other websites.',
            'Each description was written after looking at the image itself, in the language of the page, in '
            f'{ALT_MAX} characters or fewer. A search term is used only where it describes the image.']
-    if shared == 'shared':
+    if any(p.get('main_language_only') for p in chk['pages']):
+        out.append('Image descriptions are in the main language only, on purpose: the site keeps one image for every '
+                   'language (media translation is off by decision), so the other languages were not checked.')
+    elif shared == 'shared':
         out.append('This site shares each image across its languages, so the main language is written to the media '
-                   'library and the other languages are tasks for the web team, ready to paste once media '
+                   'library and the other languages are Chrome tasks, ready to paste once media '
                    'translation is turned on.')
     elif shared == 'unknown':
         out.append('It was not clear whether this site translates its images, so only the main language is written; '
-                   'the other languages are tasks for the web team.')
+                   'the other languages are Chrome tasks.')
     out += ['Every alt text is checked again on the site just before it is written. One someone changed in the '
             'meantime is left alone.',
             'Changes go live in batches of 10, with the old text saved so any batch can be undone.']

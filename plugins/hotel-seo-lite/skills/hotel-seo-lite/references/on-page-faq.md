@@ -29,7 +29,7 @@ breakfast, parking, airport transfer, pets, children, Wi-Fi, pools and beach, ca
   and is never written, until the hotel confirms (`add_facts` or the facts sheet) and it is proposed again.
 
 ## Apply
-- A new FAQ is a **draft page** (never published). The web team puts it on the hotel's FAQ page (or creates one and
+- A new FAQ is a **draft page** (never published). The Chrome puts it on the hotel's FAQ page (or creates one and
   links it from the menu or footer) and publishes it; publishing is a separate approval. Then run `schema` to add
   the FAQPage data.
 - An out-of-date sentence is changed in place with `replace-text`. Undo puts it back.

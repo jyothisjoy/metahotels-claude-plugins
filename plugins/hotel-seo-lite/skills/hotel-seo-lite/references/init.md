@@ -11,7 +11,10 @@ The plugin root is two folders above the skill (`<plugin>/skills/hotel-seo-lite`
 3. **Google sign-in** (GA4, Search Console read-only, Keyword Planner, Business Profile): `uv run --quiet
    --project "<plugin>/server" hotel-seo-ads-login --manager 437-179-3247`, then start `uv run --quiet --project
    "<plugin>/server" hotel-seo-auth` in the background. The user signs in as **metahotels.m@gmail.com** and allows
-   everything (unverified app: Advanced → Go to MetaHotels SEO). `--no-browser` prints the link instead. Relay any
+   everything (unverified app: Advanced → Go to MetaHotels SEO). If the tab opens in the wrong browser or in a
+   profile without that account, stop it and start it again with `--no-browser`: it prints an `AUTH_URL: ...` line
+   at once; give the user that link to open in the right browser **on this computer** (Google sends the answer back
+   to 127.0.0.1:8085, which only works on this machine). Relay any
    `MISSING PERMISSIONS` line (run again, tick every box) and each `BUSINESS PROFILE <API>: not working` line with
    the enable link it prints. `gbp_api_check` repeats that test any time.
 4. **API keys** go in the work folder's `.env`; the user adds them. Never read, print or type a key.

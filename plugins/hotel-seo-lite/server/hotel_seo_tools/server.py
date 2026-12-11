@@ -232,7 +232,8 @@ def edit_site(domain: str, changes: dict | None = None) -> dict:
     [{hotel, field, value}] (city, country, destination, mirai_id, booking_com_url, gbp_location, gsc_property,
     ga4_property, review_signoff (how Google review replies are signed, e.g. "Ahmed, Guest Relations Manager"),
     review_contact (the email or phone a complaint reply may give)), review_required [lang codes] (on-page changes in these languages need the language named in the
-    approval). hotel = slug or name. When paths or languages change, partition_crawl runs again on the latest
+    approval), media_translation "off" | "on" | "" ("off" when the owner keeps one shared image for every language:
+    alt-text then checks and writes the main language only). hotel = slug or name. When paths or languages change, partition_crawl runs again on the latest
     crawl."""
     if not changes:
         reg = group.load(domain)

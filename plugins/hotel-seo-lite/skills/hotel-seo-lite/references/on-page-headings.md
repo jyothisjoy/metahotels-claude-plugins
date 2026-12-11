@@ -26,7 +26,7 @@ From the public page, read once a day (8 pages at a time; a site of 500 pages ta
   naturally, and differs from every other page's H1. At most 4 H2s, each replacing an H2 that is on the page word
   for word. No prices, "best" or dates without a source.
 - **Structure findings** (no H1, several H1s, skipped levels, styling): `{"finding": <id>, "accept": true, "why":
-  "..."}`, with an `"h1"` when the page has none or several; it goes into the web team's task.
+  "..."}`, with an `"h1"` when the page has none or several; it goes into the Chrome task.
 - Leave one with `{"finding": <id>, "skip": true, "reason": "..."}`.
 
 ## Apply

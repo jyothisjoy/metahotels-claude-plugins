@@ -12,7 +12,7 @@ facts, its keywords, the other rooms' names); Claude writes {"finding", "h1", "i
 "booking_line", "why"} (and "lang" for a missing language). Every fact must be on the site or in the hotel facts,
 else marked [CONFIRM]: an item with [CONFIRM] is never applied until the fact is confirmed (add_facts / the facts
 sheet) and proposed again.
-apply: a new draft post (never published): the web team puts the text into the room page; publishing is a separate
+apply: a new draft post (never published): Claude in Chrome puts the text into the room page; publishing is a separate
 approval. Booking buttons and photos are tasks.
 """
 import html as _html
@@ -231,7 +231,7 @@ def _text(d):
 def check_one(d, f, ctx):
     page = next((p for p in ctx.pages if p['url'] == f['url']), None) or {}
     if f['code'] in ('room_no_booking', 'room_photos'):
-        return ([], []) if d.get('accept') else (['a task for the web team: send {"finding": ..., "accept": true}'], [])
+        return ([], []) if d.get('accept') else (['a Chrome task: send {"finding": ..., "accept": true}'], [])
     errs, warns = [], []
     lang = f.get('to_lang') or f['lang']
     if f['code'] == 'room_missing_lang' and d.get('lang') not in (None, lang):
@@ -321,7 +321,7 @@ def _method(chk, c):
         f'the basics (size, beds, guests, view), a booking button and at least {MIN_PHOTOS} photos.',
         'New text is written from facts on the site and in the hotel facts only; anything else is marked [CONFIRM] '
         'and waits for the hotel.',
-        'New text is saved as a draft for the web team, never published directly.']
+        'New text is saved as a draft for a Chrome task, never published directly.']
     return c['method']
 
 

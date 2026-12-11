@@ -671,7 +671,7 @@ def _short(v, n=160):
 def change_table(its):
     rows = []
     for it in sorted(its, key=lambda x: (x['lang'], x['field'])):
-        status = ' (web team)' if it['manual'] else ' [CONFIRM]' if it['confirm'] and '[CONFIRM' not in str(it['new']) \
+        status = ' (Chrome)' if it['manual'] else ' [CONFIRM]' if it['confirm'] and '[CONFIRM' not in str(it['new']) \
             else ''
         new = it['new']
         if it['field'] == 'schema':
@@ -689,14 +689,14 @@ def kept_table(kept):
 
 
 def manual_table(manual):
-    return ('The site\'s connection cannot make these changes, so the web team makes them by hand. Each row says '
+    return ('The site\'s connection cannot make these changes, so Claude makes them in Chrome by hand. Each row says '
             'what to change and where.', ['Page', 'Language', 'What to do', 'Why by hand'],
             [[f"`{languages.path_of(it['url'])}`", lname(it['lang']), _todo(it), it['manual_reason']]
              for it in manual])
 
 
 def _todo(it):
-    """What the web team does, in a table cell; long code goes to the spreadsheet whole, never cut."""
+    """What Claude does in Chrome, in a table cell; long code goes to the spreadsheet whole, never cut."""
     if it['field'] == 'schema':
         t = ld_of(it['new'])
         return (f"Add the {t.get('@type') if isinstance(t, dict) else 'JSON-LD'} block to this page's head. The full "

@@ -1,5 +1,5 @@
 """on-page schema: check per page type, the JSON-LD the code builds, draft validation, apply as a snippet on one page,
-verify on the public page, and the web-team tasks."""
+verify on the public page, and the Chrome tasks."""
 import json
 
 import pytest
@@ -88,7 +88,7 @@ def test_validation(profiled, swp):
     errs = {r['key']: ' '.join(r['errors']) for r in res['rejected']}
     assert 'best' in errs[home] and '$99' in errs[home]
     assert 'Russian' in errs[ru] or 'script' in errs[ru]
-    assert 'web team' in errs[crumbs]
+    assert 'Chrome' in errs[crumbs]
     ok = engine.save_drafts(profiled, 'schema', [
         {'finding': home, 'description': 'Beach resort on the Red Sea in Hurghada, with pools and family rooms.',
          'why': 'Adds phone, times and map position'},
@@ -148,7 +148,7 @@ def test_document_renders_and_lists_tasks(profiled, swp):
     doc = json.loads((engine.current_run(profiled, 'schema') / f"document-{res['change_id']}.json")
                      .read_text(encoding='utf-8'))
     text = json.dumps(doc, ensure_ascii=False)
-    assert 'For the web team' in text and 'Breadcrumbs' in text and '"JSON-LD: Hotel"' in text
+    assert 'Chrome tasks' in text and 'Breadcrumbs' in text and '"JSON-LD: Hotel"' in text
     assert 'No HotelRoom structured data on a room page' in text           # plain words, not the code
     assert files[0].endswith('.xlsx')
 

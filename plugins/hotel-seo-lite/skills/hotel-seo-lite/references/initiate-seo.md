@@ -13,11 +13,11 @@ search from); this command only records them.
 
    | Hotel | City | Country | Languages found (pages) | Proposed markets |
    |---|---|---|---|---|
-   | Rose Park Al Barsha | Dubai | AE | English (42), Arabic (40) | GB/en, SA/ar, IN/en, RU/ru, DE/de, AE/en, AE/ar |
+   | Rose Park Al Barsha | Dubai | AE | English (42), Arabic (40) | GB/en, SA/ar, IN/en, KZ/ru, DE/de, AE/en, AE/ar |
 
    Below it: the main language, the translation plugin, every warning from `detect_hotels` in plain words (a hotel
    missing a language, JavaScript translation, translations on other domains, missing hreflang). Say the markets
-   are a starting draft. Ask the user to confirm or correct hotel names, countries and markets to add or remove.
+   are a starting draft: every language of the site has one, and Russian is read from Kazakhstan (KZ), because Google's Keyword Planner cannot target Russia. Ask the user to confirm or correct hotel names, countries and markets to add or remove.
    **Do not continue without an answer.**
 4. **Save and collect.** `save_group("<domain>", {name, site: "https://<domain>/"}, hotels, languages)`. Pass each
    hotel with its `paths` (per language) and `markets` as confirmed, and the `languages` block from `detect_hotels`.

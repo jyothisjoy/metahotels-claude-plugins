@@ -175,7 +175,7 @@ def build(domain, hotel=None, render_pdf=True):
             dn = [d for d in done_all if d['hotel'] == h['slug'] and d['lang'] == lg]
             glance.append(([h['name']] if is_group else []) + [_lname(lg), str(len({f['url'] for f in op})),
                           str(sum(bool(f.get('manual')) for f in op)), str(len(dn)), str(sum(d['live'] for d in dn))])
-    gcols = (['Hotel'] if is_group else []) + ['Language', 'Pages with open problems', 'Tasks for the web team',
+    gcols = (['Hotel'] if is_group else []) + ['Language', 'Pages with open problems', 'Chrome tasks',
                                                'Changes made', 'Seen live']
     sections.append({'title': 'At a glance', 'why': 'Open problems come from the latest check of each area; a '
                      'change counts as made when it was written to the site, and as seen live when the public page '
@@ -212,7 +212,7 @@ def build(domain, hotel=None, render_pdf=True):
             for (area, prob), fs in sorted(groups.items(), key=lambda kv: (kv[0][0], -len(kv[1]))):
                 urls = sorted({f['url'] for f in fs})
                 todo = next((_task(f) for f in fs if f.get('manual')), '')
-                who = 'web team' if todo else 'written through the site connection after your approval'
+                who = 'Chrome' if todo else 'written through the site connection after your approval'
                 ex = ', '.join(_path(u) for u in urls[:MAX_EXAMPLES]) + (f' and {len(urls) - MAX_EXAMPLES} more'
                                                                         if len(urls) > MAX_EXAMPLES else '')
                 rows.append([area, prob, str(len(urls)), ', '.join(sorted({_lname(f['lang']) for f in fs})), ex,
@@ -223,7 +223,7 @@ def build(domain, hotel=None, render_pdf=True):
             blocks.append({'p': 'No open problems in the areas checked.'})
         xl_open += [[h['name'], f['area'], f['problem'], f['url'], _lname(f['lang']), f.get('detail', ''),
                      _task(f) or (str(f.get('suggested')) if f.get('suggested') else ''),
-                     'web team' if f.get('manual') else 'site connection'] for f in op]
+                     'Chrome' if f.get('manual') else 'site connection'] for f in op]
         if not hdir:
             sections.append({'title': h['name'], 'why': 'Pages that belong to no single hotel, such as the group home '
                              'page in each language.', 'blocks': blocks})
@@ -281,7 +281,7 @@ def build(domain, hotel=None, render_pdf=True):
                  'out of date: the latest check no longer finds these problems; do not approve' if w['stale']
                  else 'approved, not applied yet' if w['status'] == 'approved' else 'waiting for your approval']
                 for w in waiting]
-        cols = ['Area', 'Proposal', 'Made', 'Changes', 'Web team tasks', 'Facts to confirm', 'Status']
+        cols = ['Area', 'Proposal', 'Made', 'Changes', 'Chrome tasks', 'Facts to confirm', 'Status']
         sections.append({'title': 'Waiting for your approval', 'why': 'Nothing in these proposals is on the site '
                          'yet. Each one has its own PDF and spreadsheet; approve all or part of it in a message.',
                          'blocks': [{'table': {'columns': cols, 'rows': rows}}]})

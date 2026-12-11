@@ -10,6 +10,7 @@ check flags (codes, then the plain words the document uses):
 A page that ranks in the top 3 for its main keyword and has no title problem is kept as it is.
 """
 import re
+import unicodedata
 from collections import Counter, defaultdict
 
 from ... import copylint, facts
@@ -25,7 +26,8 @@ LATIN_CHAR_PX = copylint.text_px(_SAMPLE) / len(_SAMPLE)
 ENGLISH_MARKERS = {'the', 'with', 'and', 'for', 'your', 'our', 'view', 'rooms', 'offers', 'book', 'near', 'stay',
                    'room', 'beach', 'family', 'deals'}
 SUPERLATIVE = re.compile(copylint.SUPERLATIVE.pattern + r'|\bcheap(?:est)?\b|\blowest price|лучш|дешев|самый|'
-                         r'أفضل|أرخص|الأرخص|\bbeste[nrs]?\b|günstigste|meilleur|migliore|el mejor|najlepsz',
+                         r'أفضل|أرخص|الأرخص|\bbeste[nrs]?\b|günstigste|meilleur|migliore|el mejor|najlepsz|'
+                         r'最佳|最好|最优|最便宜|最低价|第一|顶级',
                          re.I)
 DATE = re.compile(r'\b(?:19|20)\d{2}\b|\b\d{1,2}[./-]\d{1,2}[./-]\d{2,4}\b|\b\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|'
                   r'jul|aug|sep|oct|nov|dec)[a-z]*\b', re.I)
@@ -301,7 +303,14 @@ def _assigned_elsewhere(kw, page, ctx):
 
 
 def _numbers(text):
-    return set(re.findall(r'\d+(?:[.,]\d+)?\s*(?:m²|m2|sqm|sq ?ft|м²|م²)', str(text), re.I))
+    """Room sizes in a text as plain numbers with one unit ('36 м²', '36 m2', '٣٦ م²' -> '36 m2'), so languages that
+    write the unit in their own script compare equal."""
+    out = set()
+    for num, unit in re.findall(r'(\d+(?:[.,]\d+)?)\s*(m²|m2|sqm|sq\.? ?m|sq ?ft|м²|м2|кв\.? ?м|م²|م2|متر مربع|㎡|平方米|'
+                                r'平米)', unicodedata.normalize('NFKC', str(text)), re.I):
+        num = ''.join(str(unicodedata.digit(c)) if c.isdigit() else c for c in num).replace(',', '.')
+        out.add(num + (' sqft' if 'ft' in unit.lower() else ' m2'))
+    return out
 
 
 def validate(drafts, chk, ctx):

@@ -29,7 +29,7 @@ link with the page's language, the hotel's widget id); `{"finding": <id>, "skip"
 - A booking link in a page's content: `replace-text` on each page it is on (the link with the page's language).
   Undo puts the old link back.
 - Buttons, widgets and links in the header, footer or theme (on 80% or more of the pages), missing buttons, call
-  links, the widget's hotel id and GA4 key events: tasks for the web team.
+  links, the widget's hotel id and GA4 key events: Chrome tasks.
 
 ## Verify
 The public page's booking link has the new language.

@@ -254,7 +254,8 @@ def detect(crawl_dir, info=None, cl=None):
                             'this hotel.')
         cc = mk.country_code(h.get('country'))
         h['country_code'] = cc
-        h['destination'], h['markets'] = mk.defaults(h.get('city'), cc or h.get('country'), h.get('name', ''))
+        h['destination'], h['markets'] = mk.defaults(h.get('city'), cc or h.get('country'), h.get('name', ''),
+                                                    langs=list(h['pages_by_lang']))
     return {'site': f'https://{host}', 'type': reg['type'], 'pages': len(pages),
             'languages': {k: info[k] for k in ('mode', 'plugin', 'default', 'languages', 'x_default')
                           if k in info},
@@ -343,7 +344,8 @@ def upgrade(reg):
         if not isinstance(h.get('paths'), dict):
             h['paths'] = {default: [_norm_path(p) for p in (h.get('paths') or ['/'])]}
         if not h.get('markets'):
-            h['destination'], h['markets'] = mk.defaults(h.get('city'), h.get('country'), h.get('name', ''))
+            h['destination'], h['markets'] = mk.defaults(h.get('city'), h.get('country'), h.get('name', ''),
+                                                        langs=list(h['paths']))
         h.setdefault('destination', mk.destination(h.get('city'), h.get('name', '')))
         h.setdefault('gbp_location', '')
         hotels.append(h)
@@ -412,7 +414,7 @@ def save(group_dir, group, hotels, languages=None):
         cc = mk.country_code(country)
         dest = h.get('destination') or mk.destination(h.get('city'), h.get('name', ''))
         markets = mk.clean(h['markets']) if h.get('markets') else mk.defaults(h.get('city'), cc or country,
-                                                                              h.get('name', ''))[1]
+                                                                              h.get('name', ''), langs=list(ps))[1]
         clean.append({'slug': slug, 'name': h.get('name', slug), 'city': h.get('city', ''), 'destination': dest,
                       'country': cc or country, 'paths': ps, 'markets': markets,
                       'gbp_location': h.get('gbp_location', ''), 'mirai_id': str(h.get('mirai_id') or ''),
@@ -432,7 +434,11 @@ def save(group_dir, group, hotels, languages=None):
                      # languages whose on-page changes need the language named in the approval ("approve ar")
                      'review_required': sorted({lng.norm(x) for x in (group.get('review_required') if 'review_required'
                                                in group else ((old or {}).get('group') or {}).get('review_required'))
-                                               or [] if str(x).strip()})},
+                                               or [] if str(x).strip()}),
+                     # 'off': image descriptions stay in the main language on purpose (one shared media item)
+                     **({'media_translation': mt} if (mt := str(group.get('media_translation') if 'media_translation'
+                        in group else ((old or {}).get('group') or {}).get('media_translation') or '').strip().lower())
+                        in ('off', 'on') else {})},
            'languages': langs, 'hotels': clean, 'confirmed_on': date.today().isoformat()}
     d = paths.resolve(group_dir)
     d.mkdir(parents=True, exist_ok=True)
@@ -589,7 +595,8 @@ def edit(group_dir, changes):
     set_field [{hotel, field, value}] for city, country, destination, mirai_id, booking_com_url, gbp_location,
     gsc_property, ga4_property, review_signoff, review_contact (an empty value removes the last two);
     review_required [lang codes] (on-page changes in these languages need the language named in the user's
-    approval). Returns (registry, what changed, whether pages must be partitioned again)."""
+    approval); media_translation "off" | "on" | "" (off: image descriptions stay in the main language on purpose).
+    Returns (registry, what changed, whether pages must be partitioned again)."""
     reg = load(group_dir)
     if not reg:
         raise FileNotFoundError(f'no site.json in {paths.resolve(group_dir)}: run initiate-seo first')
@@ -655,6 +662,13 @@ def edit(group_dir, changes):
             raise ValueError(f'{", ".join(unknown)}: not a language of this site')
         grp['review_required'] = codes
         done.append('languages that need a named approval: ' + (', '.join(codes) or 'none'))
+    if 'media_translation' in changes:
+        v = str(changes.get('media_translation') or '').strip().lower()
+        if v not in ('off', 'on', ''):
+            raise ValueError('media_translation is "off" (image descriptions only in the main language, on purpose), '
+                             '"on" or "" (not decided)')
+        grp['media_translation'] = v
+        done.append('media translation: ' + (v or 'not decided'))
     saved = save(group_dir, grp, hotels, langs)
     return saved, done, repartition
 

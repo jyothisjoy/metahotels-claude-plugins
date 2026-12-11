@@ -1336,7 +1336,7 @@ def _doc_group(datas, narr, day, group_name):
 
 
 def _xlsx(path, datas, day):
-    """The web team's spreadsheet: Summary, Opportunities, Keyword map, Pages to create, Tracked, Method."""
+    """The Chrome task list: Summary, Opportunities, Keyword map, Pages to create, Tracked, Method."""
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.utils import get_column_letter

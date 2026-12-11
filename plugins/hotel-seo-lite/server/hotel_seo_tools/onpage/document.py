@@ -62,14 +62,14 @@ def change_doc(domain, c, chk):
         summary.append(f"{n['confirm']} {pl(n['confirm'], 'needs', 'need')} a fact confirmed by the hotel first "
                        "(marked [CONFIRM]).")
     if n['manual']:
-        summary.append(f"{n['manual']} {pl(n['manual'], 'change has', 'changes have')} to be made by the web team: "
+        summary.append(f"{n['manual']} {pl(n['manual'], 'change has', 'changes have')} to be made in wp-admin through Claude in Chrome: "
                        "the site's connection cannot make them.")
     if n['kept']:
         u = act.unit
         summary.append(f"{n['kept']} {pl(n['kept'], u + ' is', u + 's are')} kept as "
                        f"{pl(n['kept'], 'it is, because it already works', 'they are, because they already work')}.")
     secs = [{'title': 'Summary', 'blocks': [{'ul': summary}, {'table': {
-        'columns': (['Hotel'] if multi_hotel else []) + ['Language', 'Changes', 'Need [CONFIRM]', 'Web team', 'Kept'],
+        'columns': (['Hotel'] if multi_hotel else []) + ['Language', 'Changes', 'Need [CONFIRM]', 'Chrome tasks', 'Kept'],
         'rows': [([h] if multi_hotel else []) + [_lname(lg), str(v['change']), str(v['confirm']), str(v['manual']),
                                                  str(v['kept'])] for (h, lg), v in sorted(counts.items())]}}]}]
     warn = list(c.get('warnings') or [])
@@ -106,7 +106,7 @@ def change_doc(domain, c, chk):
     manual = [it for it in items if it['manual'] and not it['kept']]
     if manual:
         why, cols, rows = d.get('manual_table', _manual_table)(manual)
-        secs.append({'title': 'For the web team', 'why': why, 'blocks': [{'table': {'columns': cols, 'rows': rows}}]})
+        secs.append({'title': 'Chrome tasks', 'why': why, 'blocks': [{'table': {'columns': cols, 'rows': rows}}]})
     miss = chk.get('missing_translations') or []
     if act.unit == 'page' or miss:
         secs.append({'title': 'Missing translations', 'why': 'Pages that exist in some of the hotel\'s languages '
@@ -135,7 +135,7 @@ def change_doc(domain, c, chk):
 def _change_table(its):
     rows = []
     for it in its:
-        status = ' (web team)' if it['manual'] else ' [CONFIRM]' if it['confirm'] and '[CONFIRM' not in it['new'] \
+        status = ' (Chrome)' if it['manual'] else ' [CONFIRM]' if it['confirm'] and '[CONFIRM' not in it['new'] \
             else ''
         rows.append([_lname(it['lang']), 'Title' if it['field'] == 'title' else 'Description',
                      it['old'] or '(empty)', it['new'] + status, it['keyword'] or '',

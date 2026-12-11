@@ -31,11 +31,11 @@ To leave one: `{"finding": <id>, "skip": true, "reason": "..."}`. Any other draf
 ## Apply
 - **Linking the language versions:** through the language plugin (Polylang `polylang-link-post-translations`), with
   every language of the group in one change, so no existing link is lost. The pages are first resolved to posts.
-  A page that is not a post (an archive, a booking engine page) makes it a web-team task. When the posts are
+  A page that is not a post (an archive, a booking engine page) makes it a Chrome task. When the posts are
   already linked but the public pages show other links, it becomes a task: purge the cache and check that the
   theme or SEO plugin does not print its own tags.
 - **Canonical:** set back to the page itself through the SEO plugin's canonical field.
-- **Web-team tasks, with the steps:** x-default (WPML: Languages > SEO Options; Polylang: the
+- **Chrome tasks, with the steps:** x-default (WPML: Languages > SEO Options; Polylang: the
   `pll_rel_hreflang_attributes` filter, a developer task), the language switcher, `<html lang>`, links to pages
   that are not live, untranslated pages.
 - Undo restores the previous translation links and canonical.

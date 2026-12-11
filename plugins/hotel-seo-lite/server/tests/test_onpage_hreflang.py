@@ -1,5 +1,5 @@
 """on-page hreflang: the language setup checks, linking a cluster through Polylang, the canonical fix, and the
-web-team tasks for plugin and theme settings."""
+Chrome tasks for plugin and theme settings."""
 import json
 
 import pytest

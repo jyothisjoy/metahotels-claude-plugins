@@ -13,23 +13,23 @@ it changes nothing.
 1. Call `site_report(domain, hotel)` (hotel: a slug, or empty for the whole site).
 2. If it returns an error (no `site.json`), tell the user to run `initiate-seo` first.
 3. Report in plain words: the two file paths, then 3 to 5 headlines from the result: changes made and seen live,
-   pages with open problems, tasks for the web team, proposals waiting for approval (name any marked out of date:
+   pages with open problems, Chrome tasks, proposals waiting for approval (name any marked out of date:
    they should not be approved), and what was not checked.
 4. If some areas were checked long ago or never, say which command brings them up to date. Do not run checks
    unless the user asks.
 
 ## What is in it
-- **At a glance:** per hotel and language: pages with open problems, tasks for the web team, changes made, changes
+- **At a glance:** per hotel and language: pages with open problems, Chrome tasks, changes made, changes
   seen live on the public page.
 - **Per hotel** (and "The whole site" for pages of no single hotel, such as a group's home page):
   - what changed on the site: page, language, before and after, seen live or not yet;
   - problems still open: grouped by area and problem, with the number of pages, the languages, examples and what
-    to do, and who does it (the web team, or a rewrite through the site connection after approval). A problem a
+    to do, and who does it (Claude in Chrome, or a rewrite through the site connection after approval). A problem a
     written change fixed is left out;
   - keywords: per market, how many, high priority, on Google's first page now, the most searched;
   - Google Business Profile: the latest scorecard (good, can be better, needs fixing, not checked);
   - Google reviews: number, average rating, reply rate and speed, the topics guests talk about most.
-- **Waiting for your approval:** the newest proposal of each area not yet applied, with its changes, web team tasks
+- **Waiting for your approval:** the newest proposal of each area not yet applied, with its changes, Chrome tasks
   and facts to confirm. A proposal whose problems the latest check no longer finds is marked **out of date: do not
   approve**.
 - **Not checked:** areas never checked, and the checks' own warnings (no keyword research for a market, no GA4

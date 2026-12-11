@@ -1,5 +1,5 @@
 """on-page alt-text: check (flags, decorative images left out), worklist per image, looking at images, validation,
-items (shared media -> web-team tasks), apply / verify / undo through a fake media library, documents, status.
+items (shared media -> Chrome tasks), apply / verify / undo through a fake media library, documents, status.
 
 Uses the seaview.com fixture and FakeWP of test_onpage_titles; the media tools are shaped like the real ones
 (list-media with per_page / page / language, update-media with items [{attachment_id, alt_text}]). No network.
@@ -176,7 +176,7 @@ def test_worklist_one_entry_per_image(media_site, mwp):
     assert wl['entries'][0]['image'] == POOL                          # on most pages: first
     assert [l['lang'] for l in pool['languages']] == ['en', 'ar', 'ru']
     assert pool['languages'][0]['on_pages'] == 2 and pool['languages'][0]['key'] == POOL + '|en'
-    assert pool['languages'][1]['written_by'].startswith('web team')
+    assert pool['languages'][1]['written_by'].startswith('Chrome')
     assert 'Look at every image' in wl['rules']
 
 
@@ -332,3 +332,26 @@ def test_capabilities_media(media_site, mwp):
     assert capabilities.media_alt(c, [501, 999]) == {501: 'IMG_2231'}
     with pytest.raises(PermissionError):
         sites.call('seaview.com', 'update-media', {'items': []})
+
+
+def test_lazy_images_read_from_the_page_and_text_flags():
+    # #22: LiteSpeed lazy load leaves only a data: placeholder in the crawl; the page's data-src has the photo
+    crawl = [{'src': 'data:image/gif;base64,R0lGOD', 'alt': 'Pool', 'has_alt': 'True'}]
+    assert alt_text._lazy(crawl)
+    imgs = alt_text.page_images('<img src="data:image/gif;base64,R0" data-src="/wp-content/uploads/pool.jpg" '
+                                'data-lazyloaded="1" alt="Pool"><img data-src="/wp-content/uploads/spa.jpg">')
+    assert [alt_text._srcs(i)[0][0] for i in imgs] == ['/wp-content/uploads/pool.jpg', '/wp-content/uploads/spa.jpg']
+    assert imgs[0]['has_alt'] is True and imgs[1]['has_alt'] is False
+    # #23: the crawl writes flags as text
+    assert alt_text._truthy('False') is False and alt_text._truthy('True') is True
+
+
+def test_media_translation_off_checks_main_language_only(media_site, mwp):
+
+    group.edit(str(media_site), {"media_translation": "off"})
+    assert group.load(str(media_site))["group"]["media_translation"] == "off"
+    r = engine.check(str(media_site), "alt-text")
+    chk = json.loads(open(r['file'], encoding='utf-8').read())
+    assert {p['lang'] for p in chk['pages']} == {'en'}
+    group.edit(str(media_site), {"media_translation": ""})
+    assert "media_translation" not in group.load(str(media_site))["group"]

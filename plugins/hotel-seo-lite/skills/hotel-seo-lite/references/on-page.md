@@ -41,7 +41,7 @@ Activities, each with its own reference file:
 
 ### Check
 1. Call `onpage_capabilities(domain)` once per site to see what the site's WordPress MCP can do. Unsupported
-   operations become tasks for the web team in the document, not failures.
+   operations become Chrome tasks in the document, not failures.
 2. Call `onpage_check(domain, activity, hotel, lang, pages)`. Tell the user:
    - pages checked per hotel × language;
    - the top problems in plain words;
@@ -58,7 +58,7 @@ Activities, each with its own reference file:
    decide on each one (copylint warnings, `[CONFIRM]`, sizes that differ between languages).
 4. When `still_to_draft` is 0, call `onpage_propose`. Show the user:
    - the PDF and XLSX paths;
-   - counts of changes, `[CONFIRM]` items, web-team tasks and kept pages;
+   - counts of changes, `[CONFIRM]` items, Chrome tasks and kept pages;
    - the languages that must be named in the approval.
    Then stop. **Never approve in the same turn as propose.**
 
@@ -74,7 +74,7 @@ Activities, each with its own reference file:
 - Languages in `site.json` `review_required` (set with `/hotel-seo-lite site`, for example `["ar"]`) are applied
   only when the user names them ("approve ar"). `"all"` does not cover them. If the user says "approve all" and
   Arabic is review-required, apply the rest and ask about Arabic.
-- Items with `[CONFIRM]` are never applied. Web-team items are only listed.
+- Items with `[CONFIRM]` are never applied. Chrome tasks are not written by `onpage_apply`: after the approval, Claude does them in wp-admin through Claude in Chrome (the wp-admin screen and exact field and value are in each task), then `onpage_verify` checks them like the MCP writes.
 
 ### Apply
 - Call `onpage_apply(domain, change_id, confirm=change_id)`. It runs as a background job; poll `job_status`.

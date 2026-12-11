@@ -31,10 +31,10 @@ facts, its keywords and what is missing. Claude writes:
   from the hotel facts. Anything else gets `[CONFIRM]`: the text then waits, and is never written, until the hotel
   confirms the fact (`add_facts` or the facts sheet) and it is proposed again.
 - No prices, "best" or dates.
-- Booking button and photo findings: `{"finding": <id>, "accept": true, "why": "..."}` (a web-team task).
+- Booking button and photo findings: `{"finding": <id>, "accept": true, "why": "..."}` (a Chrome task).
 
 ## Apply
-- A **new draft post** holds the text (never published). The web team copies it into the room page (in Elementor,
+- A **new draft post** holds the text (never published). The Chrome copies it into the room page (in Elementor,
   the text widgets), publishes the page and deletes the draft. Publishing is a separate approval.
 - Booking buttons and photos are tasks.
 - Undo does not delete the draft: delete it by hand.

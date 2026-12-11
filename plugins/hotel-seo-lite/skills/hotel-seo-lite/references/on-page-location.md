@@ -33,10 +33,10 @@ landmark keywords and the hotel facts.
   a warning.
 - **Unsourced distance:** `{"finding": <id>, "accept": true}` (a task: confirm the figures with the hotel, then add
   them with `add_facts`), or `{"finding": <id>, "old": "<part of a sentence>", "new": "<without the figure>"}`.
-- **Map, address:** `{"finding": <id>, "accept": true}`, tasks for the web team.
+- **Map, address:** `{"finding": <id>, "accept": true}`, Chrome tasks.
 
 ## Apply
-- Location text is a **draft page** (never published); the web team puts it on the location page or the contact
+- Location text is a **draft page** (never published); Claude in Chrome puts it on the location page or the contact
   page and publishes it. Publishing is a separate approval.
 - A sentence without the figure goes in through `replace-text`; undo puts it back.
 - Maps, addresses and confirming distances are tasks.

@@ -106,15 +106,24 @@ def check(domain, activity, hotel=None, lang=None, pages=None, live=True):
             'pages': res['pages'], 'missing_translations': missing}
     f = _json(run / 'check.json', data)
     counts = defaultdict(lambda: {'pages': 0, 'with_problems': 0, 'kept': 0})
-    codes = Counter()
+    code_pages, code_items = defaultdict(set), defaultdict(set)
     for p in res['pages']:
         k = f"{p['hotel']} / {p['lang']}"
         counts[k]['pages'] += 1
         counts[k]['with_problems'] += bool(p['problems']) and not p['kept']
         counts[k]['kept'] += bool(p['kept'])
-        codes.update(x['code'] for x in p['problems'])
+        for x in p['problems']:
+            code_pages[x['code']].add(p['url'])
+            if x.get('image'):          # alt-text: one finding per image, so count images and pages apart
+                code_items[x['code']].add((p['lang'], x['image']))
+    top = []
+    for c in sorted(code_pages, key=lambda c: (-len(code_pages[c]), c))[:10]:
+        row = {'problem': act.plain.get(c, c), 'pages': len(code_pages[c])}
+        if code_items.get(c):
+            row['images'] = len(code_items[c])
+        top.append(row)
     return {'file': f, 'pages': len(res['pages']), 'per_hotel_language': dict(counts),
-            'top_problems': [{'problem': act.plain.get(c, c), 'pages': n} for c, n in codes.most_common(10)],
+            'top_problems': top,
             'missing_translations': len(missing), 'warnings': warns, 'unsupported': unsupported,
             'next': f'onpage_worklist("{domain}", "{activity}") and write drafts' if any(
                 p['problems'] and not p['kept'] for p in res['pages']) else 'nothing to fix'}

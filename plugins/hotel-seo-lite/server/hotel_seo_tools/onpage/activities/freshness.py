@@ -66,7 +66,7 @@ STEPS = {
     'price': 'check {figs} with the hotel and the booking engine; take prices out of the text if they change',
     'season': ('update the page before {peak} (searches for "{kw}" peak then): this season\'s dates, offers and '
                'pictures; it was last updated {when}'),
-    'no_target': 'no offers page in this language to redirect to: the web team chooses where the address goes',
+    'no_target': 'no offers page in this language to redirect to: Claude in Chrome chooses where the address goes',
 }
 
 

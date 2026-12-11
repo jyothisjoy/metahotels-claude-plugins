@@ -403,7 +403,7 @@ def check_one(d, f, ctx):
         return ['send {"finding": ..., "accept": true, "why": "..."}, a "target" (a live page in the same '
                 'language), or skip it'], []
     if f['fix'] != 'redirect':
-        return ['this is a task for the web team: accept it or skip it'], []
+        return ['this is a Chrome task: accept it or skip it'], []
     t = str(d['target'])
     rows = {r['url']: r for r in group.page_rows(group.latest_crawl(ctx.domain))}
     recs, _ = common.crawl(ctx.domain)
@@ -455,7 +455,7 @@ def _method(chk, c):
         'Each broken address gets a permanent (301) redirect to the live page in the same language whose address is '
         'most like it, else the nearest page above it, else the home page in that language.',
         'Redirects are written to the site\'s redirect plugin (Redirection, Rank Math or Yoast Premium). Chains are '
-        'shortened to one step; loops and redirects made by the server are tasks for the web team.']
+        'shortened to one step; loops and redirects made by the server are Chrome tasks.']
     return c['method']
 
 

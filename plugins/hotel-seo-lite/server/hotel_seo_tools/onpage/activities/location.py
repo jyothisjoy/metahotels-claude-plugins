@@ -241,7 +241,7 @@ def _parts(d):
 def check_one(d, f, ctx):
     page = next((p for p in ctx.pages if p['url'] == f['url']), None) or {}
     if f['code'] in ('loc_no_map', 'loc_no_address'):
-        return ([], []) if d.get('accept') else (['a task for the web team: send {"finding": ..., "accept": true}'], [])
+        return ([], []) if d.get('accept') else (['a Chrome task: send {"finding": ..., "accept": true}'], [])
     errs, warns = [], []
     if f['code'] == 'loc_distance':
         if d.get('accept'):
@@ -332,7 +332,7 @@ def _method(chk, c):
         'address; landmark keywords from the keyword map should be mentioned.',
         'Nearby places come from OpenStreetMap. Distances and travel times are only written when the hotel has '
         'confirmed them; until then they are marked [CONFIRM].',
-        'New text is saved as a draft for the web team, never published directly.']
+        'New text is saved as a draft for a Chrome task, never published directly.']
     return c['method']
 
 

@@ -14,8 +14,8 @@ draft: the code builds the JSON-LD from the Business Profile, confirmed hotel fa
 answers shown on the page). Unknown facts are left out, never [CONFIRM]. Keywords are not used.
 
 apply: a JSON-LD snippet printed on that one page (write_schema: Elementor Custom Code on the sites we know), else a
-web-team task with the JSON-LD ready to paste. Breadcrumbs and language settings are settings of the SEO plugin:
-web-team tasks with the steps.
+Chrome task with the JSON-LD ready to paste. Breadcrumbs and language settings are settings of the SEO plugin:
+Chrome tasks with the steps.
 """
 import json
 import re
@@ -380,7 +380,7 @@ def _final(d, f):
 def check_one(d, f, ctx):
     errs, warns = [], []
     if f['fix'] == 'manual':
-        return ['this finding is a task for the web team: send {"finding": ..., "accept": true}'], []
+        return ['this finding is a Chrome task: send {"finding": ..., "accept": true}'], []
     n = _final(d, f)
     if n is None:
         return ['nothing to build for this finding'], []
@@ -440,7 +440,7 @@ def _method(chk, c):
         'and the star rating only from confirmed hotel facts. Anything not known is left out.',
         'Each block is checked for the properties Google needs before it is proposed.',
         'Each block is added to its own page only, as a separate snippet, so it can be switched off on its own.',
-        'Breadcrumbs and page languages are settings of the SEO and language plugins: tasks for the web team.']
+        'Breadcrumbs and page languages are settings of the SEO and language plugins: Chrome tasks.']
     return c['method']
 
 

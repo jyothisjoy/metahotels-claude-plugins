@@ -123,12 +123,20 @@ _W_SCRIPTS = _script_widths()
 _ZERO_WIDTH = re.compile('[ً-ٰٟ‌‍ـ]')
 
 
+# CJK ideographs, kana, Hangul, CJK punctuation and full-width forms are drawn one em wide.
+_FULL_WIDTH = re.compile('[\u1100-\u11ff\u2e80-\u9fff\ua960-\ua97f\uac00-\ud7ff\uf900-\ufaff\ufe30-\ufe4f'
+                         '\uff01-\uff60\uffe0-\uffe6\U00020000-\U0003ffff]')
+
+
 def text_px(text, font_px=TITLE_FONT_PX):
     """Width of text in Arial at font_px, rounded: Latin, Cyrillic and Arabic from Arial's own metrics; accented
-    letters count as their base letter; other scripts as 556/1000 em (a digit)."""
+    letters count as their base letter; Chinese, Japanese and Korean as one em each; other scripts as 556/1000 em
+    (a digit)."""
     total = 0
     for ch in _ZERO_WIDTH.sub('', str(text)):
         w = _W.get(ch) or _W_SCRIPTS.get(ch)
+        if w is None and _FULL_WIDTH.match(ch):
+            w = 1000                   # Chinese, Japanese, Korean and full-width forms: one em each
         if w is None:
             base = unicodedata.normalize('NFKD', ch)[:1]
             w = _W.get(base) or _W_SCRIPTS.get(base) or 556

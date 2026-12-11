@@ -7,15 +7,15 @@ check, from the crawl's links (menus, footers and page text; image links count o
   hotel's home page;
 - links in page text to a page in another language (outside the language switcher): fix, the same page in the
   link's own language;
-- links to a redirect (fix: the final page) or to an error page (a web-team task);
-- link text that says nothing ("click here", "read more") and links with no text (a web-team task).
+- links to a redirect (fix: the final page) or to an error page (a Chrome task);
+- link text that says nothing ("click here", "read more") and links with no text (a Chrome task).
 
 draft: for a page that needs links, Claude picks up to 3 existing phrases on other pages of the same language and
 turns each into a link: {"finding", "links": [{"source": url, "phrase": "exact text on that page"}]}. The phrase
 must be on the source page once, word for word, not already a link, and should carry the target page's keyword in
 that language. Nothing else on the page changes. The other fixes are decided by the code (accept or skip).
 apply: replace-text on the source post (the phrase becomes the same phrase inside a link; a link's address becomes
-the right one). Menus and footers are web-team tasks.
+the right one). Menus and footers are Chrome tasks.
 """
 import re
 from collections import defaultdict, deque
@@ -59,7 +59,7 @@ STEPS = {
     'no_text': ('{n} links on this page have no text (an icon or a picture without a description): give each a '
                 'text or an image description that says where it goes'),
     'nav': 'the link is in the {where}: change it in Appearance > Menus or the theme\'s {where} template',
-    'prefix': 'other links on this page start with the same address, so only the web team can change this one safely'}
+    'prefix': 'other links on this page start with the same address, so only wp-admin (Claude in Chrome) can change this one safely'}
 
 
 def _live_rows(domain):
@@ -396,7 +396,7 @@ def _method(chk, c):
         'Clicks from the home page are counted along links in the same language.',
         'A new link turns a phrase already on the page into a link, word for word: nothing else on the page changes.',
         'Link text uses the linked page\'s keyword in that language where the page already has the words.',
-        'Menus, footers, empty links and vague link text are tasks for the web team.']
+        'Menus, footers, empty links and vague link text are Chrome tasks.']
     return c['method']
 
 
