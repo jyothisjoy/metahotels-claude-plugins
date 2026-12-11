@@ -1,6 +1,6 @@
 [project]
 name = "hotel-seo-lite-tools"
-version = "0.1.0"
+version = "0.1.1"
 description = "MCP tools for the MetaHotels hotel-seo-lite skill: setup, LibreCrawl crawls and the Google, Bing, Serper, places, Business Profile and site MCP handlers"
 requires-python = ">=3.11"
 dependencies = [
