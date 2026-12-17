@@ -304,12 +304,12 @@ def test_filters_single_default_excludes_other_languages():
         {'dimension': 'page', 'operator': 'includingRegex',
          'expression': r'^https?://(?:www\.)?seaview\.com(?:)(?:[/?#]|$)'},
         {'dimension': 'page', 'operator': 'excludingRegex',
-         'expression': r'^https?://(?:www\.)?seaview\.com(?:/ar|/ru)(?:[/?#]|$)'}]}]
+         'expression': r'^https?://(?:www\.)?seaview\.com(?:/(?:ar|ru))(?:[/?#]|$)'}]}]
     assert f['ga4'] == {'andGroup': {'expressions': [
         {'filter': {'fieldName': 'landingPage', 'stringFilter': {
             'matchType': 'PARTIAL_REGEXP', 'value': '^(?:)(?:[/?#]|$)', 'caseSensitive': False}}},
         {'notExpression': {'filter': {'fieldName': 'landingPage', 'stringFilter': {
-            'matchType': 'PARTIAL_REGEXP', 'value': '^(?:/ar|/ru)(?:[/?#]|$)', 'caseSensitive': False}}}}]}}
+            'matchType': 'PARTIAL_REGEXP', 'value': '^(?:/(?:ar|ru))(?:[/?#]|$)', 'caseSensitive': False}}}}]}}
     # behaviour (Python re agrees with RE2 on this subset)
     ok = lambda u: re.search(f['include'], u) and not re.search(f['exclude'], u)   # noqa: E731
     assert ok('https://seaview.com/rooms/')
@@ -348,7 +348,7 @@ def test_filters_group_language_slice():
     assert f['include'] == r'^https?://(?:www\.)?rosegroup\.com(?:/ar/hotels/alpha)(?:[/?#]|$)'
     inc, exc = snapshot.slice_paths(h, reg)
     f = snapshot.slice_filters('rosegroup.com', inc, exc)
-    assert f['include'] == r'^https?://(?:www\.)?rosegroup\.com(?:/ar/hotels/alpha|/hotels/alpha)(?:[/?#]|$)'
+    assert f['include'] == r'^https?://(?:www\.)?rosegroup\.com(?:/(?:ar/)?hotels/alpha)(?:[/?#]|$)'
 
 
 def test_filters_translated_slug_both_encodings():
@@ -356,6 +356,32 @@ def test_filters_translated_slug_both_encodings():
     assert re.search(f['include'], 'https://seaview.com/ru/отели/sea/')
     assert re.search(f['include'], 'https://seaview.com/ru/%D0%BE%D1%82%D0%B5%D0%BB%D0%B8/sea/')
     assert re.search(f['include'], 'https://seaview.com/ru/%d0%be%d1%82%d0%b5%d0%bb%d0%b8/sea/')
+
+
+def test_filters_many_paths_stay_short():
+    """A group hotel whose room and facility pages sit in shared /room/ and /facility/ folders, in 7 languages:
+    the old one-alternative-per-path regex passed 5,000 characters and Search Console answered HTTP 500."""
+    langs = ['', '/ar', '/de', '/es', '/fr', '/ru', '/zh']
+    inc = [f'{l}/{p}/' for l in langs for p in ['hotels/grand-palace-resort']
+           + [f'room/deluxe-sea-view-room-{i}' for i in range(12)]
+           + [f'facility/infinity-pool-and-spa-{i}' for i in range(9)]]
+    f = snapshot.slice_filters('rosegroup.com', inc, [])
+    assert len(f['include']) < 1000
+    for p in inc:
+        assert re.search(f['include'], 'https://rosegroup.com' + p + 'gallery/')
+    for u in ['/room/', '/room/deluxe-sea-view-room-1-2/', '/it/room/deluxe-sea-view-room-1/', '/ar/hotels/other/',
+              '/facility/infinity-pool-and-spa-99/', '/arhotels/grand-palace-resort/']:
+        assert not re.search(f['include'], 'https://rosegroup.com' + u), u
+    # a folder inside another one adds nothing
+    assert snapshot.path_regex(['/hotels/a/', '/hotels/a/room/b/']) == '^(?:/hotels/a)(?:[/?#]|$)'
+
+
+def test_gsc_rows_refuses_too_long_filter(monkeypatch):
+    monkeypatch.setattr(snapshot, '_gsc_session', lambda: pytest.fail('must not call the API'))
+    groups = [{'groupType': 'and', 'filters': [{'dimension': 'page', 'operator': 'includingRegex',
+                                                'expression': 'x' * (snapshot.GSC_REGEX_MAX + 1)}]}]
+    with pytest.raises(RuntimeError, match='page filter too long'):
+        snapshot.gsc_rows('sc-domain:x.com', '2026-01-01', '2026-02-01', ['query'], groups)
 
 
 def test_ga4_legacy_prefix_filter_is_anchored():

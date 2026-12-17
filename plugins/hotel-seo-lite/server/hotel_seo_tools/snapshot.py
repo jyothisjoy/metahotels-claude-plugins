@@ -42,6 +42,7 @@ GA4_METRICS = ['sessions', 'engagedSessions', 'totalUsers', 'keyEvents', 'ecomme
 INDEX_SAMPLE = 15             # URL Inspection: at most this many URLs per hotel x language
 INDEX_FIRST = ['home', 'rooms', 'room']
 INDEX_MORE_TYPES = 3
+GSC_REGEX_MAX = 4000          # Search Console answers a longer page regex (about 4,096) with HTTP 500, not an error
 TOLERANCE = 0.02              # totals check: language slices may differ from all/ by 2% (rounding, (not set))
 
 
@@ -68,18 +69,49 @@ class Skip(Exception):
 # ---------------------------------------------------------------- exact slice filters
 
 def _alts(path):
-    """Regex alternatives for one path without its trailing slash, as written and percent-encoded (Search Console
-    and GA4 can report a translated slug either way)."""
+    """Forms of one path without its trailing slash, as written and percent-encoded (Search Console and GA4 can
+    report a translated slug either way)."""
     p = path.rstrip('/')
     enc = quote(p, safe='/')
-    forms = {p, enc, re.sub(r'%[0-9A-F]{2}', lambda m: m.group(0).lower(), enc)} if p else {''}
-    return sorted(re.escape(f) for f in forms)
+    return {p, enc, re.sub(r'%[0-9A-F]{2}', lambda m: m.group(0).lower(), enc)} if p else {''}
+
+
+def _alt(parts):
+    return parts[0] if len(parts) == 1 else '(?:' + '|'.join(parts) + ')'
+
+
+def _pieces(node):
+    """Regex alternatives for a prefix tree of path segments ({segment: subtree}, None where a path ends). Segments
+    with the same subtree share it ('(?:ar|de)/(?:room/a|...)'), and a subtree that equals the node's other
+    alternatives becomes an optional prefix ('(?:(?:ar|de)/)?(?:room/a|...)'): the language folders over the same
+    slugs are written once."""
+    groups = {}
+    for seg, sub in node.items():
+        groups.setdefault(() if sub is None else tuple(_pieces(sub)), []).append(re.escape(seg))
+    heads = {sub: _alt(sorted(segs)) for sub, segs in groups.items()}
+
+    def piece(sub):
+        return heads[sub] + ('/' + _alt(list(sub)) if sub else '')
+    for sub in heads:
+        if sub and sorted(piece(s) for s in heads if s != sub) == list(sub):
+            return [f'(?:{heads[sub]}/)?{_alt(list(sub))}']
+    return sorted(piece(s) for s in heads)
 
 
 def path_regex(include):
-    """Paths (starting at the path) that are one of the folders: '^(?:/ar/hotels/x)(?:[/?#]|$)'."""
-    alts = sorted({a for p in include for a in _alts(p)})
-    return '^(?:' + '|'.join(alts) + ')(?:[/?#]|$)'
+    """Paths (starting at the path) that are one of the folders: '^(?:/ar/hotels/x)(?:[/?#]|$)'. Built as a prefix
+    tree, so a hotel with many room and facility pages in many languages stays far under Search Console's regex
+    length limit. A folder inside another one is left out: the outer folder already matches it."""
+    tree = {}
+    for form in sorted({f for p in include for f in _alts(p)}, key=len):   # outer folders first
+        node, segs = tree, form.split('/')
+        for seg in segs[:-1]:
+            node = node.setdefault(seg, {})
+            if node is None:        # inside a folder already listed
+                break
+        else:
+            node[segs[-1]] = None
+    return '^(?:' + '|'.join(_pieces(tree)) + ')(?:[/?#]|$)'
 
 
 def slice_paths(h, reg, lang=None):
@@ -142,6 +174,12 @@ def find_gsc_property(host):
 
 def gsc_rows(prop, start, end, dims, filter_groups=None):
     """Every Search Console row for the period (paged), with the slice's filter groups (None = the whole property)."""
+    for grp in filter_groups or []:
+        for f in grp.get('filters', []):
+            if len(f.get('expression', '')) > GSC_REGEX_MAX:
+                raise RuntimeError(
+                    f'page filter too long for Search Console: {len(f["expression"])} characters (its limit is about '
+                    f'4,096; a longer one fails with HTTP 500). This slice lists too many separate paths in site.json.')
     s = _gsc_session()
     url = ('https://www.googleapis.com/webmasters/v3/sites/' + requests.utils.quote(prop, safe='') +
            '/searchAnalytics/query')
