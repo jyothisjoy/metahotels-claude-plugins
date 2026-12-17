@@ -67,7 +67,8 @@ MAIN_PHRASE_MAX_IN_INTRO = 2        # 3+ uses of the main phrase in the intro ->
 BANNED_BUTTONS = {'read more', 'click here', 'view more', 'learn more', 'submit', 'see more', 'more', 'click',
                   'here', 'more info', 'details'}
 ALT_GENERIC_START = re.compile(r'^\s*(?:an? )?(?:image|photo|picture|photograph|pic|graphic) (?:of|showing)\b', re.I)
-PRICE = re.compile(r'\b(?:AED|USD|EUR|GBP|SAR|QAR|OMR|INR|Dhs?|dirhams?)\b|درهم|[$€£₹]\s?\d|'
+PRICE = re.compile(r'\b(?:AED|USD|EUR|GBP|SAR|QAR|OMR|INR|Dhs?|dirhams?|dírhams?|dirhame?s?)\b|درهم|'
+                   r'дирхам\w*|迪拉姆|迪拉姆|ディルハム|[$€£₹¥]\s?\d|\d\s?(?:€|£|\$|руб|рубл\w*|евро|元)|'
                    # a percentage only when it is a discount ("20% off", "save 15%"), not "100% non-smoking"
                    r'(?:\bsave\s+(?:up\s+to\s+)?|\bup\s+to\s+)\d+\s?%|\d+\s?%\s*(?:off|discount|savings?|cheaper|less)\b|'
                    r'\bfrom\s+\d[\d,]*(?![\d,])(?!\s*(?:[:.]\d|a\.?m\b|p\.?m\b|hours?|hrs?\b|h\b|minutes?|mins?\b|'
@@ -123,12 +124,20 @@ _W_SCRIPTS = _script_widths()
 _ZERO_WIDTH = re.compile('[ً-ٰٟ‌‍ـ]')
 
 
+# CJK ideographs, kana, Hangul, CJK punctuation and full-width forms are drawn one em wide.
+_FULL_WIDTH = re.compile('[\u1100-\u11ff\u2e80-\u9fff\ua960-\ua97f\uac00-\ud7ff\uf900-\ufaff\ufe30-\ufe4f'
+                         '\uff01-\uff60\uffe0-\uffe6\U00020000-\U0003ffff]')
+
+
 def text_px(text, font_px=TITLE_FONT_PX):
     """Width of text in Arial at font_px, rounded: Latin, Cyrillic and Arabic from Arial's own metrics; accented
-    letters count as their base letter; other scripts as 556/1000 em (a digit)."""
+    letters count as their base letter; Chinese, Japanese and Korean as one em each; other scripts as 556/1000 em
+    (a digit)."""
     total = 0
     for ch in _ZERO_WIDTH.sub('', str(text)):
         w = _W.get(ch) or _W_SCRIPTS.get(ch)
+        if w is None and _FULL_WIDTH.match(ch):
+            w = 1000                   # Chinese, Japanese, Korean and full-width forms: one em each
         if w is None:
             base = unicodedata.normalize('NFKD', ch)[:1]
             w = _W.get(base) or _W_SCRIPTS.get(base) or 556

@@ -1030,7 +1030,7 @@ def worklist(domain, slug):
         'photos_in_other_formats': {
             'count': len(other), 'examples': other[:10],
             'manual_task': (f"{len(other)} of the hotel's photos on the site are WebP / AVIF only and Google takes JPG or "
-                            "PNG: ask the web team for the JPG originals (then propose them), or upload them in the "
+                            "PNG: ask the hotel for the JPG originals (then propose them), or upload them in the "
                             "Business Profile dashboard") if other else ''},
         'post_pages': _post_pages(prow, slug, c['profile_language']) if any(
             r.get('lang') == c['profile_language'] for r in prow) else _post_pages(prow, slug, group.default_lang(reg)),

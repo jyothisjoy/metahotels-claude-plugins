@@ -2,7 +2,7 @@
 
 The SEO title and meta description of each page, in each language. They are written through the SEO plugin
 (Rank Math or Yoast). If the site has no SEO plugin, or its MCP cannot write these fields, the changes go to the
-web team as manual tasks.
+Chrome as manual tasks.
 
 ## What check flags
 - **Missing:** no title or no meta description.

@@ -7,15 +7,15 @@ check, from the crawl's links (menus, footers and page text; image links count o
   hotel's home page;
 - links in page text to a page in another language (outside the language switcher): fix, the same page in the
   link's own language;
-- links to a redirect (fix: the final page) or to an error page (a web-team task);
-- link text that says nothing ("click here", "read more") and links with no text (a web-team task).
+- links to a redirect (fix: the final page) or to an error page (a Chrome task);
+- link text that says nothing ("click here", "read more") and links with no text (a Chrome task).
 
 draft: for a page that needs links, Claude picks up to 3 existing phrases on other pages of the same language and
 turns each into a link: {"finding", "links": [{"source": url, "phrase": "exact text on that page"}]}. The phrase
 must be on the source page once, word for word, not already a link, and should carry the target page's keyword in
 that language. Nothing else on the page changes. The other fixes are decided by the code (accept or skip).
 apply: replace-text on the source post (the phrase becomes the same phrase inside a link; a link's address becomes
-the right one). Menus and footers are web-team tasks.
+the right one). Menus and footers are Chrome tasks.
 """
 import re
 from collections import defaultdict, deque
@@ -59,7 +59,7 @@ STEPS = {
     'no_text': ('{n} links on this page have no text (an icon or a picture without a description): give each a '
                 'text or an image description that says where it goes'),
     'nav': 'the link is in the {where}: change it in Appearance > Menus or the theme\'s {where} template',
-    'prefix': 'other links on this page start with the same address, so only the web team can change this one safely'}
+    'prefix': 'other links on this page start with the same address, so only wp-admin (Claude in Chrome) can change this one safely'}
 
 
 def _live_rows(domain):
@@ -119,6 +119,23 @@ def check(ctx):
         if u not in rows and languages.host_of(u) == host and st.startswith(('3', '4', '5')) and                 not SYSTEM.search(languages.path_of(u)):
             rows[u] = {'url': u, 'hotel': '', 'lang': languages.lang_of_path(languages.path_of(u), info),
                        'cluster': '', 'page_type': 'other', 'status': st}
+    # the crawl keeps the final status of a redirected address (200) and the hop as the address itself; its
+    # inlinks_3xx.csv has the real first hop and where it ends
+    hops = {}
+    crawl_dir = group.latest_crawl(ctx.domain)
+    f3 = crawl_dir / 'inlinks_3xx.csv' if crawl_dir else None
+    if f3 and f3.exists():
+        import csv
+        with open(f3, encoding='utf-8-sig', newline='') as fh:
+            for r in csv.DictReader(fh):
+                if str(r.get('first_hop_status') or '').startswith('3') and r.get('target_url'):
+                    hops[r['target_url']] = r.get('redirects_to') or ''
+    for u, fin in hops.items():
+        if u in rows:
+            rows[u] = {**rows[u], 'status': '301'}
+        elif languages.host_of(u) == host:
+            rows[u] = {'url': u, 'hotel': '', 'lang': languages.lang_of_path(languages.path_of(u), info),
+                       'cluster': '', 'page_type': 'other', 'status': '301'}
     by_url = {p['url']: p for p in ctx.pages}
     depth = _depths(rows, links, info)
     inl = defaultdict(set)
@@ -161,7 +178,7 @@ def check(ctx):
                     extra={'old': t, 'placement': place}, key_parts=(t,)))
             elif st.startswith('3'):
                 final = (recs.get(t) or {}).get('redirects') or []
-                final = next((h['url'] for h in reversed(final) if h.get('url') and h['url'] != t), '')
+                final = hops.get(t) or next((h['url'] for h in reversed(final) if h.get('url') and h['url'] != t), '')
                 found.append(common.finding('link_to_redirect', p, f'{languages.path_of(t)} redirects'
                                             + (f' to {languages.path_of(final)}' if final else ''),
                                             fix='swap' if final else 'manual', suggested=final or None,
@@ -396,7 +413,7 @@ def _method(chk, c):
         'Clicks from the home page are counted along links in the same language.',
         'A new link turns a phrase already on the page into a link, word for word: nothing else on the page changes.',
         'Link text uses the linked page\'s keyword in that language where the page already has the words.',
-        'Menus, footers, empty links and vague link text are tasks for the web team.']
+        'Menus, footers, empty links and vague link text are Chrome tasks.']
     return c['method']
 
 

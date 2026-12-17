@@ -114,7 +114,7 @@ the proposal is skipped, never overwritten. Writes go in batches of 10, with the
 - **schema:** structured data (JSON-LD) for the hotel, rooms, restaurants and FAQ, built from the Business Profile
   and confirmed facts only, added to each page as its own snippet.
 - **hreflang:** the language setup: checks that each page's language versions point to each other, and links
-  them through the language plugin. Plugin and theme settings become web-team tasks with the steps.
+  them through the language plugin. Plugin and theme settings become Chrome tasks with the steps.
 - **indexing:** which pages Google may show: junk pages open to search, important pages hidden, the sitemap and
   the other versions of the site address. A page guests search for is never proposed for noindex.
 - **internal-links:** orphan pages, pages too many clicks from home, links to the wrong language, to redirects

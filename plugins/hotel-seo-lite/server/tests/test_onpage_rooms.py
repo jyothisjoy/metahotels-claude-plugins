@@ -96,3 +96,11 @@ def test_confirm_text_is_never_applied(roomy, swp):
     engine.save_drafts(roomy, 'rooms', [_draft(fid, facts=['Size: 45 m² [CONFIRM]', 'Beds: one king bed'])])
     res = engine.propose(roomy, 'rooms', render=False)
     assert res['changes'] == 0 and res['needs_confirm'] == 1
+
+
+def test_list_facts_from_the_room_list_page():
+    from hotel_seo_tools.onpage.activities import rooms
+    text = ('Classic Room  The Classic Room of 36 m² sleeps up to 3 guests.  One-Bedroom Chalet  76 m², 3 guests. '
+            'Contact  +971 56 595 5779 info@x.com')
+    got = rooms._list_facts('Classic Room', text)
+    assert any('36 m²' in s for s in got) and not any('+971' in s for s in got)

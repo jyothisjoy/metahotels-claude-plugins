@@ -1,6 +1,6 @@
-"""Render a document (Audit Report, Build Plan, Web Team List, Group Summary, Execute Report, Re-check) to an A4 PDF.
+"""Render a document (Audit Report, Build Plan, Chrome Task List, Group Summary, Execute Report, Re-check) to an A4 PDF.
 
-The document JSON comes from report.py (audit, web team, group) or Claude (Build Plan, Re-check edits);
+The document JSON comes from report.py (audit, Chrome, group) or Claude (Build Plan, Re-check edits);
 this module owns the look, so every hotel's PDFs match (Playbook section 8).
 
 Text fields accept a small markdown subset:
@@ -24,7 +24,7 @@ REQUIRED = ('hotel', 'title', 'date', 'sections')
 STATUS = {'done': 'st-done', 'ok': 'st-done', 'partly': 'st-partly', 'partial': 'st-partly', 'open': 'st-open',
           'manual': 'st-partly', 'waiting': 'st-partly', 'fix': 'st-open'}
 BLOCKS = ('p', 'ol', 'ul', 'table', 'code', 'warning', 'note', 'paste', 'h3', 'figures')   # figures: [{src: data: URI, caption}]
-TITLES = ('Audit Report', 'Build Plan', 'Web Team List', 'Group Summary', 'Execute Report', 'Re-check',
+TITLES = ('Audit Report', 'Build Plan', 'Chrome Task List', 'Group Summary', 'Execute Report', 'Re-check',
           'Monthly Report', 'Group Monthly Summary', 'Agency Fix List', 'Keyword Research', 'Group Keyword Summary',
           'On-page Proposal', 'On-page Report', 'Business Profile Proposal', 'Business Profile Summary',
           'Review Insights', 'SEO Report')
@@ -261,7 +261,7 @@ def build_html(doc):
 
 
 def short_list(title):
-    """"Web Team List" -> "Web Team", "Audit Report" -> "Audit Report"."""
+    """"Chrome Task List" -> "Chrome Tasks", "Audit Report" -> "Audit Report"."""
     return re.sub(r'\s*(SEO )?List$', '', title or '').strip()
 
 

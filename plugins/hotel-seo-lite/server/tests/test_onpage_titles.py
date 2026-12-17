@@ -578,3 +578,18 @@ def test_undo_refuses_edited_or_mismatched_batch(site, wp):
     r = apply.undo(str(site), bid, bid)
     assert r['undone'] is False and 'edited' in r['reason']
     assert all(v['title'] != 'Injected value' for v in wp.posts.values())
+
+
+def test_cjk_full_width_and_superlatives():
+    from hotel_seo_tools import copylint
+    from hotel_seo_tools.onpage.activities import titles as t
+    assert copylint.text_px('迪拜山地公园') == 6 * 20          # one em each at 20 px (#17)
+    assert copylint.text_px('迪拜') > copylint.text_px('Di')
+    for s in ('最优价格保证', '最佳餐厅', '第一家'):            # #20
+        assert t.SUPERLATIVE.search(s)
+
+
+def test_sizes_compare_across_unit_scripts():
+    from hotel_seo_tools.onpage.activities import titles as t
+    assert t._numbers('36 m²') == t._numbers('36 м²') == t._numbers('٣٦ م²') == t._numbers('36平方米') == {'36 m2'}
+    assert t._numbers('227 م²') != t._numbers('80 m²')

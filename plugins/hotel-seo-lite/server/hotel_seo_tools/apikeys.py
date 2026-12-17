@@ -119,12 +119,21 @@ def test(name, key=None):
                               json={'targets': ['moz.com']}, timeout=30)
             if r.status_code == 200:
                 return True, 'Moz API answers'
-            return False, f'Moz API {r.status_code}: {_msg(r)}'
+            m = _msg(r)
+            if 'quota' in m.lower():
+                return False, f'Moz key works, but its quota is used up for this period ({m})'
+            return False, f'Moz API {r.status_code}: {m}'
         if name == 'serper':
             # the account endpoint shows the balance without spending a credit
             r = requests.get('https://google.serper.dev/account', headers={'X-API-KEY': key}, timeout=30)
             if r.status_code == 200:
                 bal = (r.json() or {}).get('balance')
+                try:
+                    empty = bal is not None and float(bal) <= 0
+                except (TypeError, ValueError):
+                    empty = False
+                if empty:
+                    return False, f'Serper key works, but no credits are left (balance {bal}): top up at serper.dev'
                 return True, 'Serper answers' + (f' ({bal} credits left)' if bal is not None else '')
             if r.status_code in (401, 403):
                 return False, f'Serper {r.status_code}: key refused'

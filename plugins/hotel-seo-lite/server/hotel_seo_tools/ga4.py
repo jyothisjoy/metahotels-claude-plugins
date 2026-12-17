@@ -66,6 +66,25 @@ def find_property(host):
     return _FOUND[key]
 
 
+def key_events(prop):
+    """The property's key event names (GA4 Admin API), or None when they cannot be read."""
+    s = _session()
+    if s is None or not prop:
+        return None
+    out, token = [], ''
+    for _ in range(10):
+        r = s.get(ADMIN + _pid(prop) + '/keyEvents', params={'pageSize': 200, **({'pageToken': token} if token else {})},
+                  timeout=60)
+        if r.status_code != 200:
+            return None
+        d = r.json()
+        out += [e.get('eventName') for e in d.get('keyEvents') or [] if e.get('eventName')]
+        token = d.get('nextPageToken') or ''
+        if not token:
+            break
+    return out
+
+
 def _find_property(host):
     s = _session()
     if s is None:

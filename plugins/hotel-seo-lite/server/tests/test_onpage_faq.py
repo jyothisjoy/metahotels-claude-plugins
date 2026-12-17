@@ -73,3 +73,18 @@ def test_propose_apply(faqsite, swp):
     assert apply.apply(faqsite, cid, cid)['written'] == 1
     assert 'Parking is available at the hotel.' in swp.posts[swp._post(U('/contact/'))[0]]['body']
     assert not swp.drafts                                            # the [CONFIRM] FAQ waits
+
+
+def test_faq_read_from_jetkit_accordion_not_the_footer():
+    from hotel_seo_tools.onpage.activities import faq
+    page = ('<div data-elementor-type="wp-page"><div class="jkit-accordion">'
+            '<div class="card"><span class="title">What time is check-in?</span><div class="card-body">At 3 pm.</div></div>'
+            '<div class="card"><span class="title">Do you allow pets?</span><div class="card-body">No.</div></div>'
+            '<div class="card"><span class="title">How much is a chalet?</span><div class="card-body">400 AED.</div>'
+            '</div></div></div>'
+            '<div data-elementor-type="footer"><div class="e-n-accordion"><details><summary>Quick Links</summary>'
+            '<a href="/">Home</a></details></div></div>')
+    qa = faq._qa(page)
+    assert [q for q, _ in qa] == ['What time is check-in?', 'Do you allow pets?', 'How much is a chalet?']
+    assert qa[2][1] == '400 AED.'
+    assert 'breakfast' in faq.missing_topics(qa, 'en') and 'pets' not in faq.missing_topics(qa, 'en')

@@ -204,14 +204,15 @@ def export_files(data, out, start_url):
     for u in pages:
         for img in u.get('images') or []:
             alt = (img.get('alt') or '').strip()
-            if img.get('has_alt') and alt:
+            has_alt = str(img.get('has_alt')).strip().lower() in ('true', '1', 'yes')   # stored as text
+            if has_alt and alt:
                 continue
             key = (u['url'], img.get('src'))
             if key in seen:
                 continue
             seen.add(key)
             rows.append({'page_url': u['url'], 'image_src': img.get('src', ''),
-                         'alt_state': 'empty alt=""' if img.get('has_alt') else 'no alt attribute'})
+                         'alt_state': 'empty alt=""' if has_alt else 'no alt attribute'})
     write_csv(os.path.join(out, 'images_missing_alt.csv'), ['page_url', 'image_src', 'alt_state'], rows)
 
     # issues.csv  (LibreCrawl's own issue list)

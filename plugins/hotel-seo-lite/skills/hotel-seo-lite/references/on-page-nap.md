@@ -33,7 +33,7 @@ A phone or link found on 80% or more of the hotel's pages in a language is in th
 ## Apply
 - A phone in a page's content: `replace-text` in phone mode (every way the number is written), on each page it is on.
 - Header and footer phones and links (theme options, Elementor Templates > Theme Builder), missing phones and names:
-  tasks for the web team.
+  Chrome tasks.
 - Structured data: run `on-page schema`, which writes the Hotel node from the Business Profile.
 - Undo puts the old number back.
 

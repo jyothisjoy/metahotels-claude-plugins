@@ -41,7 +41,7 @@ Activities, each with its own reference file:
 
 ### Check
 1. Call `onpage_capabilities(domain)` once per site to see what the site's WordPress MCP can do. Unsupported
-   operations become tasks for the web team in the document, not failures.
+   operations become Chrome tasks in the document, not failures.
 2. Call `onpage_check(domain, activity, hotel, lang, pages)`. Tell the user:
    - pages checked per hotel × language;
    - the top problems in plain words;
@@ -58,7 +58,7 @@ Activities, each with its own reference file:
    decide on each one (copylint warnings, `[CONFIRM]`, sizes that differ between languages).
 4. When `still_to_draft` is 0, call `onpage_propose`. Show the user:
    - the PDF and XLSX paths;
-   - counts of changes, `[CONFIRM]` items, web-team tasks and kept pages;
+   - counts of changes, `[CONFIRM]` items, Chrome tasks and kept pages;
    - the languages that must be named in the approval.
    Then stop. **Never approve in the same turn as propose.**
 
@@ -74,7 +74,7 @@ Activities, each with its own reference file:
 - Languages in `site.json` `review_required` (set with `/hotel-seo-lite site`, for example `["ar"]`) are applied
   only when the user names them ("approve ar"). `"all"` does not cover them. If the user says "approve all" and
   Arabic is review-required, apply the rest and ask about Arabic.
-- Items with `[CONFIRM]` are never applied. Web-team items are only listed.
+- Items with `[CONFIRM]` are never applied. Chrome tasks are not written by `onpage_apply`: after the approval, Claude does them in wp-admin through Claude in Chrome (the wp-admin screen and exact field and value are in each task), then `onpage_verify` checks them like the MCP writes.
 
 ### Apply
 - Call `onpage_apply(domain, change_id, confirm=change_id)`. It runs as a background job; poll `job_status`.
@@ -113,10 +113,25 @@ Call `onpage_status(domain)`. It gives one table per hotel × language:
 
 It also writes a PDF and an XLSX to `<domain>/onpage/status/`.
 
+## Checklist (side panel)
+After every on-page step the plugin rewrites `<domain>/todo.json`: what is still to do, grouped by activity. The
+**SEO checklist** panel beside the chat shows it (it opens by itself when a site in the work folder has one;
+`/seo-checklist` opens it again). Kinds of task:
+- **run**: an activity never checked, or open problems with no drafts yet;
+- **approve**: a proposal waiting for the user's approval (approval still comes only from a chat message);
+- **write**: an approved change not written yet; **verify**: a change written but not yet seen live;
+- **chrome**: a task the site's MCP cannot do. Do it in wp-admin with Claude in Chrome, check the public page, then
+  call `todo_tick(domain, task_id)`;
+- **hotel**: a fact only the hotel can give.
+
+Tasks the saved results show done (problems gone, changes verified live) tick themselves. `todo_list(domain)`
+reads the list; the user can tick or untick a task by pressing it in the panel.
+
 ## Files
 ```
 <domain>/onpage/capabilities.json         what the site's MCP can do (7 days)
 <domain>/onpage/history.jsonl             every apply and undo
+<domain>/todo.json                        the checklist shown in the side panel
 <domain>/onpage/<activity>/<date>/        check.json, worklist.json, drafts.json, change-<id>.json,
                                           On-page <Activity> - <Hotel or Group> - <date>.pdf / .xlsx, batches/
 ```

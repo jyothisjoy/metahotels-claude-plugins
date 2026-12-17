@@ -30,7 +30,8 @@ FACT_PATTERNS = {
     # m² and sq ft (Abar's sizes are in sq ft), single figures and ranges ("700–807 sq ft")
     'size': rf'{NUM}(?:\s?[–-]\s?{NUM})?\s*(?:m²|m2|sqm|sq\.?\s?m\b|square met(?:er|re)s?|sq\.?\s?ft|ft²|'
             rf'square f(?:ee|oo)t)',
-    'distance_time': rf'{NUM}\s*(?:km|kilomet(?:er|re)s?|miles?|minutes?|mins?|hours?|hrs?)\b',
+    # not a clock time: "07:00hrs" is a time of day, not 0 hours
+    'distance_time': rf'(?<![\d:]){NUM}\s*(?:km|kilomet(?:er|re)s?|miles?|minutes?|mins?|hours?|hrs?)\b',
     # up to two words between the number and the noun: "3 loyalty tiers", "13 luxury suites"
     'count_confirm': rf'{NUM}\s+(?:[a-z-]+\s+){{0,2}}?(?:rooms?|suites?|keys|guests?|people|persons|adults|'
                      rf'children|tiers?|levels?)\b',

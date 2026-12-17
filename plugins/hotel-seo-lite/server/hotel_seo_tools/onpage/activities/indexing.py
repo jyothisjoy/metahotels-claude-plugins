@@ -14,7 +14,7 @@ A page that owns keywords in the keyword map or has Search Console clicks is nev
 Broken pages and redirect chains are the redirections activity's (onpage/activities/redirections.py).
 
 draft: the code decides each fix; Claude explains it ("why") or skips it with a reason.
-apply: robots meta through the SEO fields; robots.txt, sitemap and server settings are web-team tasks.
+apply: robots meta through the SEO fields; robots.txt, sitemap and server settings are Chrome tasks.
 """
 import json
 import re
@@ -335,7 +335,7 @@ def _method(chk, c):
         'A page with keywords in the keyword map or with Search Console clicks is never proposed for noindex.',
         'Broken pages and redirect chains are checked by the redirections activity.',
         'Noindex is set through the SEO plugin\'s robots field, with "follow" kept so links on the page still count.',
-        'robots.txt, sitemap and server settings are tasks for the web team, with the steps.']
+        'robots.txt, sitemap and server settings are Chrome tasks, with the steps.']
     return c['method']
 
 

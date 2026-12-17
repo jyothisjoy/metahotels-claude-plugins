@@ -73,18 +73,89 @@ def html_cache_dir(domain):
     return paths.resolve(domain) / 'onpage' / '_pages' / date.today().isoformat()
 
 
+PAGE_MAX_AGE = 2 * 3600          # s: a page read earlier is read again (changes made in wp-admin or Chrome show up)
+
+
 def page_html(domain, url, fetch=None):
-    """The public HTML of a page, fetched once a day (what Google sees). '' when it can't be read."""
+    """The public HTML of a page (what Google sees), read at most every 2 hours, and again after any on-page change
+    was applied or undone (onpage/history.jsonl is newer). '' when it can't be read."""
+    import time
     from .. import verify
     d = html_cache_dir(domain)
     f = d / (hashlib.sha1(url.encode()).hexdigest()[:16] + '.html')
     if f.exists():
-        return f.read_text(encoding='utf-8')
+        hist = paths.resolve(domain) / 'onpage' / 'history.jsonl'
+        mt = f.stat().st_mtime
+        if time.time() - mt < PAGE_MAX_AGE and not (hist.exists() and hist.stat().st_mtime > mt):
+            return f.read_text(encoding='utf-8')
     body = (fetch or verify.fetch)(url) or ''
     if body:
         d.mkdir(parents=True, exist_ok=True)
         f.write_text(body, encoding='utf-8')
     return body
+
+
+class _Owners(HTMLParser):
+    """Which Elementor document (page, popup, header, footer, other template) each link and piece of text sits in."""
+    VOID = {'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr'}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.stack = []             # [(tag, document id or None, type)]
+        self.links, self.texts = [], []
+
+    def _owner(self):
+        for _, i, ty in reversed(self.stack):
+            if i:
+                return i, ty
+        return None, ''
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag in self.VOID:
+            return
+        did = a.get('data-elementor-id') if a.get('data-elementor-type') else None
+        self.stack.append((tag, did, a.get('data-elementor-type') or ''))
+        if tag == 'a' and a.get('href'):
+            self.links.append((a['href'], *self._owner()))
+
+    def handle_endtag(self, tag):
+        for k in range(len(self.stack) - 1, -1, -1):
+            if self.stack[k][0] == tag:
+                del self.stack[k:]
+                break
+
+    def handle_data(self, data):
+        if data.strip():
+            self.texts.append((data, *self._owner()))
+
+
+def owners(page):
+    """{'links': [(href, document id, type)], 'texts': [(text, document id, type)]}: the Elementor document each link
+    and text node of a page belongs to (type popup / header / footer / section / wp-page ...)."""
+    p = _Owners()
+    try:
+        p.feed(page or '')
+    except Exception:  # noqa: BLE001 - broken HTML: what was read so far
+        pass
+    return {'links': p.links, 'texts': p.texts}
+
+
+TEMPLATE_TYPES = {'popup', 'header', 'footer', 'section', 'loop-item', 'container', 'archive', 'single'}
+
+
+def owner_of(page, needle, kind='links'):
+    """(post id, type) of the template (popup, header, footer, saved section) that holds needle on the page, or
+    (None, '') when it is the page's own content. A fix must go to that post, not to the page that shows it."""
+    import html as _h
+    n = _h.unescape(str(needle or ''))
+    for val, did, ty in owners(page)[kind]:
+        if (n == _h.unescape(val) if kind == 'links' else n[:60] in val) and did and ty in TEMPLATE_TYPES:
+            try:
+                return int(did), ty
+            except ValueError:
+                return None, ''
+    return None, ''
 
 
 class _Parse(HTMLParser):
@@ -361,8 +432,8 @@ def validate(drafts, chk, ctx, check_one):
             e, w = check_one(d, f, ctx)
             errs += e
             warns += w
-        for fld in ('why', 'reason'):
-            errs += lint(d.get(fld), fld)
+        # a skip reason is a working note, never published: it may name a page ("Best Rate Guarantee") freely
+        errs += lint(d.get('why'), 'why')
         out[k] = {'errors': errs, 'warnings': warns}
     return out
 
@@ -671,7 +742,7 @@ def _short(v, n=160):
 def change_table(its):
     rows = []
     for it in sorted(its, key=lambda x: (x['lang'], x['field'])):
-        status = ' (web team)' if it['manual'] else ' [CONFIRM]' if it['confirm'] and '[CONFIRM' not in str(it['new']) \
+        status = ' (Chrome)' if it['manual'] else ' [CONFIRM]' if it['confirm'] and '[CONFIRM' not in str(it['new']) \
             else ''
         new = it['new']
         if it['field'] == 'schema':
@@ -689,14 +760,14 @@ def kept_table(kept):
 
 
 def manual_table(manual):
-    return ('The site\'s connection cannot make these changes, so the web team makes them by hand. Each row says '
+    return ('The site\'s connection cannot make these changes, so Claude makes them in Chrome by hand. Each row says '
             'what to change and where.', ['Page', 'Language', 'What to do', 'Why by hand'],
             [[f"`{languages.path_of(it['url'])}`", lname(it['lang']), _todo(it), it['manual_reason']]
              for it in manual])
 
 
 def _todo(it):
-    """What the web team does, in a table cell; long code goes to the spreadsheet whole, never cut."""
+    """What Claude does in Chrome, in a table cell; long code goes to the spreadsheet whole, never cut."""
     if it['field'] == 'schema':
         t = ld_of(it['new'])
         return (f"Add the {t.get('@type') if isinstance(t, dict) else 'JSON-LD'} block to this page's head. The full "

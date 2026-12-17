@@ -269,7 +269,14 @@ def test_markets():
     assert markets.destination('Sheikh Zayed Road, Dubai') == 'dubai'
     assert markets.destination('Paris') == ''
     dest, ms = markets.defaults('Dahab')
-    assert dest == 'dahab' and ms[0] == {'country': 'RU', 'lang': 'ru'}
+    assert dest == 'dahab' and ms[0] == {'country': 'KZ', 'lang': 'ru'}
+    # every site language gets a market (#8); Russia is swapped for Kazakhstan (#14)
+    dest, ms = markets.defaults('Dibba Al-Fujairah', 'AE', langs=['en', 'ar', 'ru', 'es', 'fr', 'zh', 'de'])
+    assert {m['lang'] for m in ms} == {'en', 'ar', 'ru', 'es', 'fr', 'zh', 'de'}
+    assert {'country': 'KZ', 'lang': 'ru'} in ms and {'country': 'AE', 'lang': 'ar'} in ms
+    assert not any(m['country'] == 'RU' for m in ms) and len(ms) <= 7
+    dest, ms = markets.defaults('Hurghada', 'EG', langs=['en', 'ar', 'zh'])
+    assert {'zh', 'ar'} <= {m['lang'] for m in ms} and len(ms) <= 7
     dest, ms = markets.defaults('Amman', 'Jordan')
     assert dest == '' and ms == [{'country': 'JO', 'lang': 'ar'}, {'country': 'GB', 'lang': 'en'}]
     assert all(len(markets.defaults(c)[1]) <= 7 for c in ('Dubai', 'Hurghada', 'Cairo'))
@@ -512,3 +519,25 @@ def test_collect_slices_add_up(request, tmp_path, monkeypatch, fixture):
                 for sl in ('all', 'en', 'ar', 'ru')}
         assert sums == {'all': 15, 'en': 5, 'ar': 5, 'ru': 5}
     assert 'keywords' not in json.dumps(m['hotels'])                  # Keyword Planner is no longer in the snapshot
+
+
+def test_unrendered_gtranslate_shortcode_is_not_the_plugin():
+    from hotel_seo_tools import languages as lg
+    hay = lg.UNRENDERED_SHORTCODE.sub(' ', '<div class="elementor-shortcode">[gtranslate]</div><link id="pll-css">')
+    found = next(name for name, _, rx in lg.PLUGINS if __import__('re').search(rx, hay, 2))
+    assert found == 'polylang'
+
+
+def test_places_fall_back_to_site_structured_data(tmp_path, monkeypatch):
+    from hotel_seo_tools import group as g, geo, snapshot as sn
+    crawl = tmp_path / 'crawl-2026-12-11'
+    crawl.mkdir()
+    (crawl / 'crawl.json').write_text(json.dumps({'urls': [{'url': 'https://x.com/', 'json_ld': [
+        {'@context': 'https://schema.org', '@graph': [{'@type': 'Hotel', 'geo': {'latitude': '25.6', 'longitude':
+                                                                                  '56.2'}}]}]}]}), encoding='utf-8')
+    monkeypatch.setattr(g, 'latest_crawl', lambda d: crawl)
+    monkeypatch.setattr(geo, 'geocode', lambda q: {'found': False})
+    monkeypatch.setattr(geo, 'nearby', lambda lat, lon: {'lat': lat})
+    files = sn._places({'name': 'H', 'paths': {'en': ['/']}}, None, tmp_path / 'places', 'x.com')
+    loc = json.loads(open(files[0], encoding='utf-8').read())
+    assert loc['lat'] == 25.6 and 'structured data' in loc['source']

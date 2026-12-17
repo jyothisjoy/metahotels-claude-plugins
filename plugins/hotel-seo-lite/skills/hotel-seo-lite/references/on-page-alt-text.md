@@ -55,11 +55,11 @@ One draft per image and language:
 ## Apply: what can be written
 - The media library's alt text (`write_media_alt`; on the adapter: `update-media`, 100 at a time). Undo restores it.
 - **Shared media.** On most Polylang and WPML sites one image serves every language, so it has one alt text. Only
-  the main language is written. Every other language becomes a web-team task with the text ready to paste:
+  the main language is written. Every other language becomes a Chrome task with the text ready to paste:
   "turn on media translation (Polylang: Languages > Settings > Media; WPML: Media Translation), then paste this
   into the Arabic copy". If the site translates media, every language is written. Capabilities report
   `media_shared_across_languages`: shared, per-language or unknown. Unknown is handled like shared.
-- **Web-team tasks** also cover:
+- **Chrome tasks** also cover:
   - images that are not in the media library (theme or page-builder files);
   - images whose alt text the page builder sets on the page itself. The page shows a different alt from the
     library's, so writing the library would change nothing.

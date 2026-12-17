@@ -47,6 +47,12 @@ def main():
     ap.add_argument('--with-ads', action='store_true', help=argparse.SUPPRESS)   # old flags: now the default
     ap.add_argument('--with-gbp', action='store_true', help=argparse.SUPPRESS)
     args = ap.parse_args()
+    # The AUTH_URL line must reach a caller that reads stdout from a file or pipe while the sign-in waits:
+    # without line buffering, Python holds it until the process ends, after the sign-in it is needed for.
+    try:
+        sys.stdout.reconfigure(line_buffering=True)
+    except (AttributeError, ValueError):
+        pass
 
     if not paths.CLIENT_SECRET.exists():
         sys.exit(f'OAuth client file missing: {paths.CLIENT_SECRET}')

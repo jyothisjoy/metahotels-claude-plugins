@@ -8,6 +8,7 @@ Long tasks (crawls take 10-30 min) run as background jobs: the tool waits up to 
 job id that job_status picks up. That keeps every call inside client timeouts, including the desktop app's.
 """
 import csv
+import json
 from concurrent.futures import ThreadPoolExecutor
 import threading
 import time
@@ -42,7 +43,8 @@ def _start_job(kind, fn, *args, **kwargs):
 
     if kind == 'crawl':
         kwargs['progress'] = progress
-    elif kind in ('serp', 'index_status', 'snapshot', 'keywords', 'keyword_serp', 'onpage_apply', 'onpage_undo'):
+    elif kind in ('serp', 'index_status', 'snapshot', 'keywords', 'keyword_serp', 'onpage_apply', 'onpage_undo',
+                  'onpage_verify'):
         kwargs['progress'] = lambda msg: job.__setitem__('progress', msg)
 
     def run():
@@ -68,6 +70,8 @@ def _wait(job, wait_seconds):
     if job['state'] == 'running':
         out['progress'] = job['progress']
         out['next'] = f'Call job_status("{job["id"]}") to keep waiting.'
+        if wait_seconds > MAX_WAIT:
+            out['note'] = f'Each call waits at most {MAX_WAIT} s (to stay inside the client\'s tool timeout).'
     elif job['state'] == 'done':
         out['result'] = job['result']
     else:
@@ -100,7 +104,8 @@ def crawl_site(url: str, out_dir: str, js: bool = False, max_urls: int = 0, wait
 
 @mcp.tool()
 def job_status(job_id: str, wait_seconds: int = 45) -> dict:
-    """Wait for a background job (crawl, custom search, redirect test) and return its result."""
+    """Wait for a background job (crawl, custom search, redirect test) and return its result. Each call waits at
+    most 50 s, whatever wait_seconds says (client tool timeouts): call again while state is running."""
     job = _jobs.get(job_id)
     if not job:
         return {'error': f'unknown job {job_id}. Jobs are lost if the MCP server restarted; '
@@ -181,6 +186,19 @@ def detect_languages(crawl_dir: str, fetch_home: bool = True) -> dict:
     translations.json. fetch_home: fetch the homepage once (kept as <crawl>/home.html) to recognise the plugin."""
     from . import languages
     info = _off_loop(languages.detect, crawl_dir, fetch=fetch_home)
+    # the site's own WordPress MCP is the source of truth for the translation plugin when it can be reached
+    try:
+        from .onpage import capabilities as _caps
+        host = languages.host_of(info.get('site') or languages.load_crawl(crawl_dir)[1])
+        st = _off_loop(_caps._status_info, host, [t['short'] for t in _off_loop(sites.tools, host)])
+        if st.get('language_plugin') == 'Polylang' and info.get('plugin') != 'polylang':
+            info['warnings'] = [w for w in info.get('warnings') or [] if 'JavaScript translation tool' not in w]
+            info['plugin_from_crawl'], info['plugin'] = info.get('plugin'), 'polylang'
+            info['plugin_source'] = 'site MCP (content-integrations-status)'
+            (paths.resolve(crawl_dir) / 'languages.json').write_text(
+                json.dumps(info, indent=1, ensure_ascii=False), encoding='utf-8')
+    except Exception:  # noqa: BLE001 - no sites.csv row or no MCP: the crawl's answer stands
+        pass
     cl = languages.clusters(crawl_dir, info)
     return {**info, 'translations': {'file': str(paths.resolve(crawl_dir) / 'translations.json'), **cl['counts']}}
 
@@ -232,7 +250,8 @@ def edit_site(domain: str, changes: dict | None = None) -> dict:
     [{hotel, field, value}] (city, country, destination, mirai_id, booking_com_url, gbp_location, gsc_property,
     ga4_property, review_signoff (how Google review replies are signed, e.g. "Ahmed, Guest Relations Manager"),
     review_contact (the email or phone a complaint reply may give)), review_required [lang codes] (on-page changes in these languages need the language named in the
-    approval). hotel = slug or name. When paths or languages change, partition_crawl runs again on the latest
+    approval), media_translation "off" | "on" | "" ("off" when the owner keeps one shared image for every language:
+    alt-text then checks and writes the main language only). hotel = slug or name. When paths or languages change, partition_crawl runs again on the latest
     crawl."""
     if not changes:
         reg = group.load(domain)
@@ -805,11 +824,37 @@ def build_keyword_document(domain: str, slug: str = '', narrative: dict | None =
 # ---------------- on-page (shared engine + activities)
 
 def _op(fn, *a, **k):
-    """Run an on-page step; a missing set-up step or a bad input comes back as plain words."""
+    """Run an on-page step; a missing set-up step or a bad input comes back as plain words. Afterwards the site's
+    checklist (todo.json, shown in the side panel) is rebuilt."""
     try:
-        return fn(*a, **k)
+        out = fn(*a, **k)
     except (ValueError, FileNotFoundError, LookupError, PermissionError) as e:
         return {'error': str(e)}
+    dom = next((x for x in a if isinstance(x, str) and '.' in x and '/' not in x and ' ' not in x), None)
+    if dom:
+        try:
+            from . import todo
+            todo.sync(dom)
+        except Exception:  # noqa: BLE001 - the checklist never breaks a step
+            pass
+    return out
+
+
+@mcp.tool()
+def todo_list(domain: str, include_done: bool = False) -> dict:
+    """The site's checklist (also in the hotel-seo-lite side panel): what is still to do, grouped by activity, each
+    task with an id and a kind (approve, apply, chrome, verify, hotel, run). Rebuilt from the saved results first.
+    Read only."""
+    from . import todo
+    return _op(todo.listing, domain, not include_done)
+
+
+@mcp.tool()
+def todo_tick(domain: str, task_id: str, done: bool = True, note: str = '') -> dict:
+    """Tick (or untick) one checklist task, e.g. a Chrome task Claude has done in wp-admin and checked on the page.
+    Tasks the results show done are ticked by the code; this is for the others."""
+    from . import todo
+    return _op(todo.tick, domain, task_id, done, note)
 
 
 @mcp.tool()

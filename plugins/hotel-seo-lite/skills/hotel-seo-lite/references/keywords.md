@@ -1,7 +1,7 @@
 # /hotel-seo-lite keywords <domain> [--hotel <slug>] [--market <lang-CC>] [--serp] [--refresh]
 
 Keyword research per **hotel × source market**. A market is where guests search from: a country and the language
-they search in, written `de-DE`, `ru-RU`, `ar-SA`, `en-GB`. Markets come from `site.json` (set during
+they search in, written `de-DE`, `ru-KZ`, `ar-SA`, `en-GB`. Markets come from `site.json` (set during
 `initiate-seo`, changed with `/hotel-seo-lite site`). The code counts, fetches and scores. You write the seeds,
 label the candidates, settle unclear pages and write the document's words. Every decision is saved to a file, so
 a run can be repeated and checked.

@@ -60,3 +60,14 @@ def test_tasks_need_accept_or_skip(booky, swp):
     k = _fs(_check(booky), 'book_no_button')[0]['id']
     bad = engine.save_drafts(booky, 'booking', [{'finding': k, 'note': 'x'}])
     assert bad['rejected']
+
+
+def test_popup_link_belongs_to_the_popup_and_amp_is_unescaped():
+    from hotel_seo_tools.onpage.activities import booking, common
+    page = ('<div data-elementor-type="wp-page" data-elementor-id="2760"><p>Hi</p></div>'
+            '<div data-elementor-type="popup" data-elementor-id="2366"><a href="https://reservations.mirai.com/'
+            'x?lang=en&amp;idtokenprovider=1">Book</a></div>')
+    links = booking._engine_links(page)
+    assert links and '&amp;' not in links[0]
+    assert common.owner_of(page, links[0]) == (2366, 'popup')
+    assert booking._with(links[0], 'lang', 'ar').endswith('lang=ar&idtokenprovider=1')

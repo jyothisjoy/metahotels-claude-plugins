@@ -10,10 +10,10 @@ check, from the public page (fetched once a day, in parallel):
 
 draft: {"finding", "h1": "...", "h2": [{"old": "<an H2 on the page>", "new": "..."}] (at most 4), "why"}: a new H1
 built on the main keyword in the page's language, and better H2s where they help. Structure findings (several H1,
-no H1, skipped levels, styling) are web-team tasks: accept them, with an "h1" to put in the document when the page
+no H1, skipped levels, styling) are Chrome tasks: accept them, with an "h1" to put in the document when the page
 has none or several.
 apply: replace-text on the post (one heading's text becomes the new text); a heading level or a new heading is a
-task for the web team (Elementor: the heading widget's HTML Tag).
+Chrome task (Elementor: the heading widget's HTML Tag).
 """
 import re
 from collections import Counter, defaultdict
@@ -194,7 +194,7 @@ def check_one(d, f, ctx):
     if f['code'] in ('h_skipped', 'h_styling'):
         if d.get('accept'):
             return [], []
-        return ['a task for the web team: send {"finding": ..., "accept": true, "why": "..."}'], []
+        return ['a Chrome task: send {"finding": ..., "accept": true, "why": "..."}'], []
     if f['code'] in ('h_missing_h1', 'h_multiple_h1'):
         if not d.get('h1'):
             return ['send {"finding": ..., "accept": true, "h1": "...", "why": "..."}'], []
@@ -293,7 +293,7 @@ def _method(chk, c):
         'Each page should have one H1 that says what the page is, with its main keyword in that language, and '
         'headings that go one level at a time.',
         'A heading\'s text is changed in the page content and nothing else; heading levels and new headings are '
-        'tasks for the web team.',
+        'Chrome tasks.',
         'Headings that appear on most pages (banners) or are not real headings are listed as styling.']
     return c['method']
 

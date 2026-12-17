@@ -92,7 +92,7 @@ def test_propose_apply(messy, swp):
                'why': 'robots.txt stops Google reading the restaurant page.'}]
     assert not engine.save_drafts(messy, 'indexing', drafts)['rejected']
     res = engine.propose(messy, 'indexing', render=False)
-    assert res['changes'] == 1 and res['manual_tasks'] == 1      # robots.txt is a web-team task
+    assert res['changes'] == 1 and res['manual_tasks'] == 1      # robots.txt is a Chrome task
     cid = res['change_id']
     changes.approve(messy, cid, 'all', '"approve all" (user, 5 Dec)')
     out = apply.apply(messy, cid, cid)

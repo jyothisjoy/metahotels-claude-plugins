@@ -5,7 +5,7 @@ this machine (~/.metahotels-seo/onpage.key), so a change file edited by hand, or
 
 Rules:
 - an item with [CONFIRM] in "new", or confirm: true, is never applied;
-- manual: true items are for the web team only (the site's MCP cannot make them);
+- manual: true items are for Claude in Chrome only (the site's MCP cannot make them);
 - kept: true items record a page left as it is, with the reason.
 """
 import hashlib

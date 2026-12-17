@@ -21,7 +21,7 @@ Inspection results of the snapshot. Broken pages and redirects are the `redirect
   count means nothing.
 - **Important pages hidden (noindex):** an important page type, keywords in the map, Search Console clicks, or 50+
   impressions. Fix: index, follow.
-- **Important pages blocked by robots.txt:** a web-team task naming the rule to remove.
+- **Important pages blocked by robots.txt:** a Chrome task naming the rule to remove.
 - **Sitemap:** indexable pages missing from it, and noindex pages listed in it. One task per hotel and language.
   Paged archives (`/page/2/`) are not expected in a sitemap.
 - **Other versions of the site address** (http, www, `/index.php`) that do not 301 to the site's address: a task.
@@ -38,7 +38,7 @@ sentences for the hotel. To leave one: `{"finding": <id>, "skip": true, "reason"
 ## Apply
 - Noindex and index through the SEO plugin's robots field (`seo-update-posts`), with "follow" kept. Archives are
   not posts: the document gives the SEO plugin setting instead.
-- robots.txt, sitemap and server settings are web-team tasks.
+- robots.txt, sitemap and server settings are Chrome tasks.
 - Undo restores the robots setting.
 
 ## Verify

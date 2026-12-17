@@ -50,7 +50,7 @@ removed on purpose that nobody links to. Redirecting those to the home page look
 ## Apply
 - Each redirect is a 301 through `redirects-create`, in whichever redirect plugin the site uses (Redirection, Rank
   Math or Yoast Premium; Redirection first when several are active). An existing rule for the address is updated.
-- No redirect plugin, or a redirect made by the server: a task for the web team.
+- No redirect plugin, or a redirect made by the server: a Chrome task.
 - Undo does not remove a created redirect: delete it in the redirect plugin.
 
 ## Verify

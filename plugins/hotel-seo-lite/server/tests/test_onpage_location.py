@@ -75,3 +75,14 @@ def test_faq_reads_accordions():
     page = ''.join(f'<details><summary><div>Question {i}?</div></summary><p>Answer {i}.</p></details>'
                    for i in range(3))
     assert faq._qa(page) == [(f'Question {i}?', f'Answer {i}.') for i in range(3)]
+
+
+def test_map_point_skips_a_zoomed_out_viewport_and_clock_times():
+    from hotel_seo_tools.onpage.activities import location as L
+    from hotel_seo_tools import facts
+    assert L.map_point(['google.com/maps/dir//X/@51.1758,10.4541,6z/data']) is None
+    assert L.map_point(['google.com/maps/place/X/@25.6123,56.2711,17z']) == (25.6123, 56.2711)
+    assert L.map_point(['data=!3d25.6123!4d56.2711']) == (25.6123, 56.2711)
+    assert not [m for m in facts.FACT_RE.finditer('Check-in 15:00hrs') if m.lastgroup == 'distance_time']
+    assert [m for m in facts.FACT_RE.finditer('15 minutes from Dibba') if m.lastgroup == 'distance_time']
+    assert L._has('迪巴海滩', '我们靠近迪巴海滩和山脉', set())

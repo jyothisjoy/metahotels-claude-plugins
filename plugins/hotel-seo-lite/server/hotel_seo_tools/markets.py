@@ -71,24 +71,66 @@ def destination(city, extra=''):
     return best
 
 
-def defaults(city='', country='', extra=''):
+# Countries Google Ads (Keyword Planner) cannot target, and the market used for their language instead.
+# Google Ads has not served Russia or Belarus since 2022: Russian-language demand is read from Kazakhstan.
+ADS_BLOCKED = {'RU': 'KZ', 'BY': 'KZ'}
+# The main country of a site language, for a language no destination market covers.
+LANG_COUNTRY = {'en': 'GB', 'ru': 'KZ', 'de': 'DE', 'fr': 'FR', 'es': 'ES', 'it': 'IT', 'zh': 'CN', 'pl': 'PL',
+                'cs': 'CZ', 'nl': 'NL', 'tr': 'TR', 'uk': 'UA', 'hi': 'IN', 'fa': 'IR', 'pt': 'PT', 'ja': 'JP',
+                'ko': 'KR'}
+ARAB = {'AE', 'EG', 'SA', 'OM', 'QA', 'KW', 'BH', 'JO', 'LB', 'MA', 'TN', 'DZ', 'IQ'}
+
+
+def ads_country(country):
+    """The country Keyword Planner can target for a market: RU -> KZ, others unchanged."""
+    return ADS_BLOCKED.get(str(country or '').upper(), str(country or '').upper())
+
+
+def defaults(city='', country='', extra='', langs=()):
     """(destination, markets) for a hotel: its destination's defaults, else its own country in its language and
-    GB/en. Capped at max_per_hotel."""
+    GB/en; then one market for every site language still uncovered (ru -> KZ, de -> DE, ar -> the hotel's country
+    when Arab, else AE). Countries Keyword Planner cannot target are swapped (RU -> KZ). Capped at max_per_hotel,
+    site languages first so none is cut."""
     d = load()
     dest = destination(city, extra)
     cap = int(d.get('max_per_hotel', 7))
+    cc = country_code(country)
     if dest:
         row = d['destinations'][dest]
         while 'same_as' in row:
             row = d['destinations'][row['same_as']]
-        return dest, [dict(m) for m in row['markets']][:cap]
-    cc = country_code(country)
+        base = [dict(m) for m in row['markets']]
+    else:
+        base = []
+        if cc:
+            base.append({'country': cc, 'lang': d['countries'].get(cc, {}).get('lang', 'en')})
+        base.append({'country': 'GB', 'lang': 'en'})
     out = []
-    if cc:
-        out.append({'country': cc, 'lang': d['countries'].get(cc, {}).get('lang', 'en')})
-    if {'country': 'GB', 'lang': 'en'} not in out:
-        out.append({'country': 'GB', 'lang': 'en'})
-    return '', out[:cap]
+    for m in base:
+        m = {'country': ads_country(m['country']), 'lang': m['lang']}
+        if m not in out:
+            out.append(m)
+    covered = {m['lang'] for m in out}
+    extra_m = []
+    for l in [str(x).lower().split('-')[0] for x in langs or ()]:
+        if not l or l in covered:
+            continue
+        c = (cc if cc in ARAB else 'AE') if l == 'ar' else LANG_COUNTRY.get(l, '')
+        if c:
+            extra_m.append({'country': ads_country(c), 'lang': l})
+            covered.add(l)
+    # keep every site language: drop destination extras from the end before a site language is cut
+    keep = out + extra_m
+    if len(keep) > cap:
+        site = set(str(x).lower().split('-')[0] for x in langs or ())
+        need = [m for m in keep if m['lang'] in site]
+        first = {}
+        for m in need:
+            first.setdefault(m['lang'], m)
+        must = list(first.values())
+        rest = [m for m in keep if m not in must]
+        keep = [m for m in keep if m in must or m in rest[:max(0, cap - len(must))]]
+    return dest, keep[:cap]
 
 
 def clean(markets):

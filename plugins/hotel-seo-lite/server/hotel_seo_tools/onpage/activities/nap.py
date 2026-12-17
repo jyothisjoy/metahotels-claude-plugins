@@ -1,11 +1,14 @@
 """Activity: nap, the hotel's name, address and phone, the same everywhere.
 
-The reference is the hotel's Business Profile (as last read by `gbp optimize`): its title, address and phones.
+The reference is the hotel's Business Profile (as last read by `gbp optimize`): its title, address and phones. With no
+profile linked, the site itself: its Hotel structured data and its main-language contact page (main phone plus extra
+lines), with a warning.
 Phones are compared however they are written (+20 100 250 6200, 0020..., 010 02506200).
 
 check, per hotel and language, from the public pages (read once a day):
 - nap_phone_other: a phone on the hotel's pages that is not one of its profile phones (another hotel's, or unknown);
-- nap_phone_missing: none of the profile phones is on the hotel's home or contact page;
+- nap_phone_missing: the main phone is not on the hotel's home or contact page (also when only an extra line is);
+- nap_no_tel_link: no page of the hotel in that language has a tap-to-call (tel:) link;
 - nap_tel_link: a phone link (tel:) that phones cannot dial (spaces, brackets, letters): it must be tel:+<digits>;
 - nap_schema: the hotel's structured data (Hotel node) has another name, phone or address than the profile;
 - nap_name: the profile's name is on none of the hotel's pages in that language.
@@ -39,7 +42,8 @@ PLAIN = {
     'nap_phone_missing': 'The hotel\'s phone is not shown',
     'nap_tel_link': 'A phone link that phones cannot dial',
     'nap_schema': 'Structured data differs from the Business Profile',
-    'nap_name': 'The hotel\'s name is not on its pages'}
+    'nap_name': 'The hotel\'s name is not on its pages',
+    'nap_no_tel_link': 'No tap-to-call phone link'}
 RULES = ('The Business Profile is the correct version ("profile"). For a finding send {"finding": <id>, "accept": '
          'true, "why": "..."} to take the profile\'s phone, or {"finding": <id>, "phone": "<another of the '
          'profile\'s phones>", "why": "..."}. If the other number is right (a WhatsApp or reservations line), skip '
@@ -92,15 +96,52 @@ def _is_root(url, lang, default):
     return path in ('', lang)
 
 
+def site_reference(slug, h, pages, html, default):
+    """A listing-shaped reference from the site itself, for a hotel with no Business Profile: the name, phone and
+    address of its Hotel structured data, and the phones of its main-language contact page (the schema phone, else
+    the one shown most, is the main line; the others are extra lines). {} when the site gives no phone."""
+    mine = [p for p in pages if p['hotel'] == slug and p['lang'] == default]
+    home = next((p for p in mine if p['page_type'] == 'home'), mine[0] if mine else None)
+    contact = [p for p in mine if p['page_type'] == 'contact']
+    name, tel, adr = h.get('name', slug), '', {}
+    for p in [x for x in (home,) if x] + contact:
+        for _, n in common.nodes(common.parse(html.get(p['url']) or '')['json_ld']):
+            types = n.get('@type') if isinstance(n.get('@type'), list) else [n.get('@type')]
+            if set(map(str, types)) & HOTEL_TYPES:
+                name = n.get('name') or name
+                tel = tel or str(n.get('telephone') or '')
+                adr = adr or (n.get('address') if isinstance(n.get('address'), dict) else {})
+    counts = Counter()
+    for p in contact or ([home] if home else []):
+        for x, _ in _on_page(html.get(p['url']), common.parse(html.get(p['url']) or '')['text']):
+            counts[common.digits(RANGE.sub('', x))] += 1
+    phones = ([tel] if tel else []) + ['+' + d for d, _ in counts.most_common() if not tel or
+                                       not common.same_phone('+' + d, tel)]
+    if not phones:
+        return {}
+    return {'title': name, 'phoneNumbers': {'primaryPhone': phones[0], 'additionalPhones': phones[1:4]},
+            'storefrontAddress': {'addressLines': [adr.get('streetAddress')] if adr.get('streetAddress') else [],
+                                  'regionCode': h.get('country', '')},
+            'source': 'the site (Hotel structured data and the main-language contact page)'}
+
+
 def check(ctx):
     common.share_types(ctx.pages, common.lang_of(ctx.reg))
     reg = ctx.reg
     hotels = common.hotels(reg)
-    profiles = {s: common.profile(ctx.domain, s) for s in hotels}
-    all_phones = {s: _phones(l) for s, l in profiles.items()}
     html = _pages_html(ctx.domain, ctx.pages)
-    found = []
     default = common.lang_of(reg)
+    profiles = {s: common.profile(ctx.domain, s) for s in hotels}
+    warnings = []
+    for s, h in hotels.items():
+        if not profiles[s]:
+            profiles[s] = site_reference(s, h, ctx.pages, html, default)
+            warnings.append(f'{h.get("name", s)}: no Business Profile is linked (or this Google account does not '
+                            'manage it: gbp_locations only lists profiles it manages), so the reference is ' +
+                            ('the site\'s own Hotel structured data and contact page.' if profiles[s] else
+                             'missing: the site shows no phone to compare with. Nothing was checked.'))
+    all_phones = {s: _phones(l) for s, l in profiles.items()}
+    found = []
     for slug, h in hotels.items():
         listing = profiles[slug]
         mine = all_phones[slug]
@@ -144,7 +185,9 @@ def check(ctx):
                 if _known(x, mine):
                     continue
                 whose = next((hotels[s].get('name', s) for p, s in others.items() if common.same_phone(x, p)), '')
-                detail = f'{x} ({"the phone of " + whose if whose else "not on the Business Profile"}) on ' \
+                ref = 'not on the Business Profile' if not listing.get('source') else \
+                    'not the phone the site gives on its contact page or in its structured data'
+                detail = f'{x} ({"the phone of " + whose if whose else ref}) on ' \
                          f'{len(urls)} page(s)'
                 f = common.finding('nap_phone_other', first, detail, fix='text', suggested=primary,
                                    key_parts=(slug, d),
@@ -154,13 +197,21 @@ def check(ctx):
                     f['manual'] = STEPS['template'].format(what=f'The phone {x}', new=primary)
                 found.append(f)
             key = [home] + [p for p in ps if p['page_type'] == 'contact']
-            if mine and not any(_known(x, mine) for p in key
-                                for x, _ in _on_page(html.get(p['url']), texts[p['url']]['text'])):
+            on_key = [x for p in key for x, _ in _on_page(html.get(p['url']), texts[p['url']]['text'])]
+            if mine and not any(_known(x, mine[:1]) for x in on_key):
                 where = next((p for p in ps if p['page_type'] == 'contact'), home)
-                found.append(common.finding('nap_phone_missing', where, f'{primary} is not on the home or contact page',
+                extra_only = [x for x in on_key if _known(x, mine[1:])]
+                detail = (f'only the extra line {extra_only[0]} is shown, not the main phone {primary}' if extra_only
+                          else f'{primary} is not on the home or contact page')
+                found.append(common.finding('nap_phone_missing', where, detail,
                                             key_parts=(slug,), suggested=primary,
                                             manual=STEPS['missing'].format(new=primary, tel=_tel(mine[0], region),
                                                                            where=languages.path_of(where['url']))))
+            if mine and not any(TEL.search(html.get(p['url']) or '') for p in ps):
+                found.append(common.finding('nap_no_tel_link', home, f'no page in {common.lname(lg)} has a tap-to-call '
+                                            'link (tel:)', key_parts=(slug,), suggested=_tel(mine[0], region),
+                                            manual=STEPS['missing'].format(new=primary, tel=_tel(mine[0], region),
+                                                                           where='contact page and footer')))
             words = set().union(*(set(re.findall(r'\w+', (t['text'] + ' ' + (p.get('shown_title') or '')).casefold()))
                                   for p, t in ((p, texts[p['url']]) for p in ps)))
             nm = set(re.findall(r'\w+', name.casefold()))
@@ -187,7 +238,7 @@ def check(ctx):
             if diffs:
                 found.append(common.finding('nap_schema', home, '; '.join(diffs), key_parts=(slug,),
                                             manual=STEPS['schema'].format(domain=ctx.domain)))
-    return {'pages': common.to_pages(ctx.pages, found, PLAIN), 'missing_translations': []}
+    return {'pages': common.to_pages(ctx.pages, found, PLAIN), 'missing_translations': [], 'warnings': warnings}
 
 
 def _ctx(f, p):

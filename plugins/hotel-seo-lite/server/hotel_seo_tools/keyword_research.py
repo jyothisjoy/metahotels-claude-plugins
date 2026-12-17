@@ -325,6 +325,21 @@ def keyword_sources(domain, slug, market):
                      '/hotel-seo-lite site if it should be).')
     # Search Console: the language slice
     lang_q = _gsc_slice_queries(hsnap, lang) if lang in h['paths'] else {}
+    # The language slice is a page-folder filter: people searching in another script land on these pages too
+    # (Arabic searches on the English pages). Keep the market's own script (and Latin brand searches in non-Latin
+    # markets); the rest belongs to the market of that language.
+    script = SCRIPTS.get(lang, 'latin')
+    other_script = defaultdict(list)
+    for qk, q in list(lang_q.items()):
+        s = script_of(q['query'])
+        if s and s != script and (script == 'latin' or s != 'latin'):
+            other_script[s].append(lang_q.pop(qk))
+    if other_script:
+        by_s = {s: sorted(v, key=lambda r: -r['impressions']) for s, v in other_script.items()}
+        notes.append('Searches in another script landing on these pages, left out here: ' + '; '.join(
+            f'{s} {len(v)} (e.g. "{v[0]["query"]}", {v[0]["impressions"]} impressions)' for s, v in by_s.items())
+            + '. They show the pages in that language are not the ones ranking; use them in that language\'s '
+              'market.')
     if lang not in h['paths']:
         notes.append(f'The hotel has no {lang_name(lang)} pages, so Search Console has no {lang_name(lang)} slice.')
     prop_info = _json_read(hsnap / 'gsc' / 'all' / 'property.json', {}) or {}
@@ -360,7 +375,6 @@ def keyword_sources(domain, slug, market):
     landmarks = {k: [{'name': p['name'], 'name_local': p.get('name_local', ''), 'distance_m': p.get('distance_m')}
                      for p in v[:5]] for k, v in near.items() if k != 'hotel'}
     rivals = [p['name'] for p in (near.get('hotel') or [])[:15]]
-    script = SCRIPTS.get(lang, 'latin')
     dest = h.get('destination') or ''
     aliases = (markets.load().get('aliases') or {}).get(dest, [])
     place_names = sorted({a for a in aliases + [h.get('city', '')] if a and script_of(a) in (script, '')}
@@ -371,7 +385,10 @@ def keyword_sources(domain, slug, market):
            'hotel': {'slug': slug, 'name': h['name'], 'city': h.get('city', ''), 'destination': dest,
                      'country': h.get('country', ''), 'name_variants': name_variants(h['name']),
                      'group_name': reg['group'].get('name', '') if reg['type'] == 'group' else ''},
-           'gsc_language': {'status': 'ok' if lang_q else 'none', 'queries': top(lang_q)},
+           'gsc_language': {'status': 'ok' if lang_q else 'none', 'queries': top(lang_q),
+                            'other_script': {s: [{k: q[k] for k in ('query', 'impressions')} for q in
+                                                 sorted(v, key=lambda r: -r['impressions'])[:15]]
+                                             for s, v in other_script.items()}},
            'gsc_country': {'status': country_status, 'country_iso3': ISO3.get(cc, ''), 'queries': top(country_q)},
            'pages': {'lang': lang, 'count': len(in_lang), 'by_type': dict(by_type),
                      'main_page': next((r['url'] for r in in_lang if r['page_type'] == 'home'),
@@ -486,11 +503,30 @@ def _trend(monthly):
             mm = re.match(r'\d{4}-(\d{2})', months[i] or '')
             if mm and 1 <= int(mm.group(1)) <= 12:
                 names.append(int(mm.group(1)))
-        if names:
-            names = sorted(set(names))
-            peak_text = 'peaks ' + (f'{MONTHS[names[0] - 1]} to {MONTHS[names[-1] - 1]}' if len(names) > 1
-                                    else MONTHS[names[0] - 1])
+        # a real season: the peak stands out and most of the year stays below it (flat series with a few empty
+        # months read as "peaks Jan to Dec" before)
+        busy = sum(1 for v in vals if v >= 1.3 * avg)
+        if names and busy <= 8 and max(vals) >= 20:
+            peak_text = 'peaks ' + month_span(names)
     return trend, peak_text, round(peak_avg)
+
+
+def month_span(months):
+    """Month numbers as words: runs joined ('Jun to Aug'), runs over the new year kept together ('Dec to Feb'),
+    separate months listed ('Jan, Jun and Dec')."""
+    ms = sorted(set(int(m) for m in months if 1 <= int(m) <= 12))
+    if not ms:
+        return ''
+    runs = []
+    for m in ms:
+        if runs and m == runs[-1][-1] + 1:
+            runs[-1].append(m)
+        else:
+            runs.append([m])
+    if len(runs) > 1 and runs[0][0] == 1 and runs[-1][-1] == 12:      # Dec-Jan wrap
+        runs[0] = runs.pop() + runs[0]
+    words = [MONTHS[r[0] - 1] if len(r) == 1 else f'{MONTHS[r[0] - 1]} to {MONTHS[r[-1] - 1]}' for r in runs]
+    return words[0] if len(words) == 1 else ', '.join(words[:-1]) + ' and ' + words[-1]
 
 
 def keyword_expand(domain, slug, market, refresh=False, progress=None):
@@ -915,9 +951,22 @@ def _tokens(text):
     return {w for w in norm(text).split() if len(w) > 2}
 
 
-def similarity(keyword, page):
-    k = _tokens(keyword)
-    p = _tokens(f"{page.get('title', '')} {page.get('h1', '')} {languages.path_of(page.get('url', '')).replace('-', ' ').replace('/', ' ')}")
+def _page_tokens(page):
+    return _tokens(f"{page.get('title', '')} {page.get('h1', '')} "
+                   f"{languages.path_of(page.get('url', '')).replace('-', ' ').replace('/', ' ')}")
+
+
+def common_words(pages, share=0.3):
+    """Words on many of the pages (the city, the hotel's name): they say nothing about which page fits."""
+    from collections import Counter
+    c = Counter(w for p in pages for w in _page_tokens(p))
+    n = max(len(pages), 1)
+    return {w for w, k in c.items() if n >= 4 and k / n >= share}
+
+
+def similarity(keyword, page, ignore=frozenset()):
+    k = _tokens(keyword) - set(ignore)
+    p = _page_tokens(page)
     return len(k & p) / len(k) if k else 0.0
 
 
@@ -939,18 +988,28 @@ def choose_page(r, lang, pages, all_pages, cfg):
     if gsc_hit:
         return gsc_hit, flags, 'Search Console already shows this page for the search'
     fits = FIT.get(r['type'], ['home'])
+    ignore = common_words(pages)
+    unclear = []
     for t in fits:
         cands = [p for p in pages if p['page_type'] == t]
         if not cands:
             continue
-        scored = sorted(((similarity(r['keyword'], p), p['url']) for p in cands), key=lambda x: (-x[0], x[1]))
+        scored = sorted(((similarity(r['keyword'], p, ignore), p['url']) for p in cands), key=lambda x: (-x[0], x[1]))
         best = scored[0]
+        # a seasonal or question search that matches no offer / post by its own words: not any offer at all
+        if best[0] == 0 and r['type'] in ('seasonal', 'question') and len(cands) > 1:
+            unclear.append(t)
+            continue
         if len(cands) > 1 and (best[0] == 0 or (len(scored) > 1 and scored[1][0] == best[0])):
             flags.append('ambiguous')
             ev = f'{len(cands)} {t} pages fit and none matches the words clearly'
         else:
             ev = f'page type {t}' + (f', title / heading words match ({best[0]:.0%})' if best[0] else '')
         return best[1], flags, ev
+    if unclear:
+        flags.append('gap')
+        return '', flags, (f'none of the {"/".join(unclear)} pages is about it (only the city or hotel name in '
+                           'common): a page or post of its own')
     other = [p for p in all_pages if p['page_type'] in fits and p['lang'] != lang]
     if other:
         flags.append('missing-language')
@@ -1198,9 +1257,17 @@ def _missing_meanings(data, meanings):
         if mk['lang'] == 'en':
             continue
         for t in mk['top']:
+            if plain_english(t['keyword']):
+                continue                    # an English search kept in another market is its own meaning
             if not (t.get('english') or meanings.get(t['keyword'])):
                 out.append(t['keyword'])
     return sorted(set(out))
+
+
+def plain_english(text):
+    """Latin letters only, with no accents (and digits, spaces, punctuation): read as English as written."""
+    s = str(text or '')
+    return bool(re.search(r'[A-Za-z]', s)) and all(c.isascii() for c in s)
 
 
 def lint_narrative(texts):
@@ -1223,7 +1290,8 @@ def _doc_hotel(data, narr, day):
     """The list-PDF JSON for one hotel (pdf.py: list.html.j2)."""
     meanings = narr.get('meanings') or {}
     briefs = narr.get('briefs') or {}
-    en = lambda t: t.get('english') or meanings.get(t['keyword']) or ''   # noqa: E731
+    en = lambda t: t.get('english') or meanings.get(t['keyword']) or (t['keyword'] if plain_english(t['keyword'])  # noqa: E731
+                                                                       else '')
     secs = []
     secs.append({'title': 'Summary', 'blocks': [{'ul': narr['summary']}]})
     rows = []
@@ -1336,7 +1404,7 @@ def _doc_group(datas, narr, day, group_name):
 
 
 def _xlsx(path, datas, day):
-    """The web team's spreadsheet: Summary, Opportunities, Keyword map, Pages to create, Tracked, Method."""
+    """The Chrome task list: Summary, Opportunities, Keyword map, Pages to create, Tracked, Method."""
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.utils import get_column_letter

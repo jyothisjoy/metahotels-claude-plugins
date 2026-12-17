@@ -1,5 +1,5 @@
 """on-page schema: check per page type, the JSON-LD the code builds, draft validation, apply as a snippet on one page,
-verify on the public page, and the web-team tasks."""
+verify on the public page, and the Chrome tasks."""
 import json
 
 import pytest
@@ -88,7 +88,7 @@ def test_validation(profiled, swp):
     errs = {r['key']: ' '.join(r['errors']) for r in res['rejected']}
     assert 'best' in errs[home] and '$99' in errs[home]
     assert 'Russian' in errs[ru] or 'script' in errs[ru]
-    assert 'web team' in errs[crumbs]
+    assert 'Chrome' in errs[crumbs]
     ok = engine.save_drafts(profiled, 'schema', [
         {'finding': home, 'description': 'Beach resort on the Red Sea in Hurghada, with pools and family rooms.',
          'why': 'Adds phone, times and map position'},
@@ -148,7 +148,7 @@ def test_document_renders_and_lists_tasks(profiled, swp):
     doc = json.loads((engine.current_run(profiled, 'schema') / f"document-{res['change_id']}.json")
                      .read_text(encoding='utf-8'))
     text = json.dumps(doc, ensure_ascii=False)
-    assert 'For the web team' in text and 'Breadcrumbs' in text and '"JSON-LD: Hotel"' in text
+    assert 'Chrome tasks' in text and 'Breadcrumbs' in text and '"JSON-LD: Hotel"' in text
     assert 'No HotelRoom structured data on a room page' in text           # plain words, not the code
     assert files[0].endswith('.xlsx')
 
@@ -187,3 +187,19 @@ def test_script_cannot_break_out_of_its_tag():
     code = schema.script(n)
     assert code.count('</script>') == 1 and '<script>' not in code[10:]
     assert common.ld_of(code) == n                                       # still the same data
+
+
+def test_room_points_to_the_hotel_node_the_site_prints():
+    # #28: one Hotel node at /#hotel on every language; a /de/ room must point there, not to /de/#hotel
+    from hotel_seo_tools.onpage.activities import schema as sc
+    reg = {'group': {'site': 'https://x.com'}, 'languages': {'default': 'en', 'list': [
+        {'code': 'en', 'prefix': '/'}, {'code': 'de', 'prefix': '/de/'}]},
+        'hotels': [{'slug': 'h', 'name': 'H', 'paths': {'en': ['/'], 'de': ['/de/']}}]}
+    hotel = {'json_ld': [{'@context': 'https://schema.org', '@type': 'Hotel', '@id': 'https://x.com/#hotel'}]}
+    room_en = {'json_ld': [{'@type': 'HotelRoom', 'occupancy': {'@type': 'QuantitativeValue', 'maxValue': 3}}]}
+    recs = {'https://x.com/': hotel, 'https://x.com/room/a/': room_en}
+    assert sc.site_hotel_id(recs, [], reg, 'h', 'de') == 'https://x.com/#hotel'
+    f = {'code': 'schema_room_missing'}
+    page = {'hotel': 'h', 'lang': 'de', 'url': 'https://x.com/de/room/a/', 'h1': 'Zimmer A'}
+    n = sc.build(f, page, {}, {}, reg, None, 'https://x.com/#hotel', room_en)
+    assert n['containedInPlace'] == {'@id': 'https://x.com/#hotel'} and n['occupancy']['maxValue'] == 3

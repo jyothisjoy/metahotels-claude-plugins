@@ -64,8 +64,8 @@ def _shows(public, new, sep=''):
     return _norm(public) == _norm(new)
 
 
-def verify(domain, activity, ref):
-    """ref: a change id or a batch id."""
+def verify(domain, activity, ref, progress=None):
+    """ref: a change id or a batch id. progress(text) is told how far the page reads are."""
     batch_only = None
     m = re.fullmatch(r'(.+-\d{8}-[0-9a-f]{4})-b\d{2}', str(ref))
     change_id = m.group(1) if m else str(ref)
@@ -81,11 +81,15 @@ def verify(domain, activity, ref):
         return {'checked': 0, 'reason': 'no written items to verify (apply first)'}
     act = activities.get(c['activity'])
     caps = capabilities.detect(domain)
+    if progress:
+        progress(f'reading the stored values of {len(items)} items')
     stored = act.read_live(caps, items)
     pages = {}
-    for it in items:
-        if it['url'] not in pages:
-            pages[it['url']] = fetch(it['url'])
+    urls = list(dict.fromkeys(it['url'] for it in items))
+    for n, url in enumerate(urls, 1):
+        pages[url] = fetch(url)
+        if progress and (n % 5 == 0 or n == len(urls)):
+            progress(f'checked {n} of {len(urls)} pages')
     sep = (caps.get('title_templates') or {}).get('separator', '')
     out, counts = [], {'live': 0, 'not-live': 0, 'overridden': 0}
     for it in items:
@@ -116,5 +120,8 @@ def verify(domain, activity, ref):
                              ensure_ascii=False), encoding='utf-8')
     return {'checked': len(out), 'counts': counts, 'file': str(vf),
             'problems': [o for o in out if o['state'] != 'live'][:30],
-            'tell_user': 'If items show as overridden, purge the cache and verify again; if they stay overridden, '
-                         'the theme or another plugin writes its own title.' if counts['overridden'] else ''}
+            'tell_user': ('If items show as overridden, purge the cache and verify again; if they stay overridden, '
+                          + ('Elementor may still serve its cached widget HTML: clear it in wp-admin (Elementor > '
+                             'Tools > Clear Files & Data, through Claude in Chrome), or the page builder sets its own '
+                             'alt text on the widget.' if c['activity'] == 'alt-text' else
+                             'the theme or another plugin writes its own title.')) if counts['overridden'] else ''}

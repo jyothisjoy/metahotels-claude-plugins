@@ -32,6 +32,8 @@ ADS_SCOPE = 'https://www.googleapis.com/auth/adwords'
 GEO = {'EG': 2818, 'AE': 2784, 'SA': 2682, 'GB': 2826, 'IN': 2356, 'RU': 2643, 'DE': 2276, 'US': 2840, 'KW': 2414,
        'QA': 2634, 'OM': 2512, 'BH': 2048, 'FR': 2250, 'IT': 2380, 'CN': 2156, 'KZ': 2398, 'PK': 2586,
        'PL': 2616, 'CZ': 2203}
+# Countries Google Ads rejects as a target, with the country to use for their language instead.
+BLOCKED = {'RU': 'KZ', 'BY': 'KZ'}
 # Language constants, checked 2026-12-05 against developers.google.com/google-ads/api/data/codes-formats#languages
 LANG = {'en': 1000, 'ar': 1019, 'ru': 1031, 'de': 1001, 'fr': 1002, 'it': 1004, 'zh': 1017, 'hi': 1023,
         'pl': 1030, 'cs': 1021, 'uk': 1036, 'nl': 1010, 'es': 1003, 'tr': 1037, 'fa': 1064}
@@ -93,6 +95,10 @@ def _targets(client, req, countries, language, country_code=''):
     for c in countries:
         if str(c).upper() in ('WORLD', 'WORLDWIDE', 'ALL'):
             continue                    # no geo target = worldwide
+        if str(c).upper() in BLOCKED:
+            raise ValueError(f'Keyword Planner cannot target {str(c).upper()} (Google Ads has not served it since '
+                             f'2022). Use {BLOCKED[str(c).upper()]} for {language} searches instead '
+                             '(edit_site to change the market).')
         req.geo_target_constants.append(client.get_service('GeoTargetConstantService')
                                         .geo_target_constant_path(geo_id(client, c, country_code)))
     req.language = client.get_service('GoogleAdsService').language_constant_path(str(LANG.get(language, language)))
@@ -133,7 +139,26 @@ def _safe(fn):
             msg = str(e)
             failure = getattr(e, 'failure', None)
             if failure is not None:
-                msg = '; '.join(err.message for err in failure.errors)[:500]
+                parts = []
+                for err in failure.errors:
+                    where = ''
+                    try:
+                        els = [el.field_name + (f'[{el.index}]' if el.index else '')
+                               for el in err.location.field_path_elements]
+                        where = '.'.join(els)
+                    except Exception:
+                        pass
+                    trig = ''
+                    try:
+                        trig = str(err.trigger.string_value or err.trigger.int64_value or '')
+                    except Exception:
+                        pass
+                    if trig and trig.isdigit():
+                        rev = {str(v): k for k, v in GEO.items()}
+                        trig = f'{trig} ({rev[trig]})' if trig in rev else trig
+                    parts.append(err.message + (f' [field {where}]' if where else '')
+                                 + (f' [value {trig}]' if trig else ''))
+                msg = '; '.join(parts)[:500]
             hint, up = '', (name + ' ' + msg + ' ' + str(e)).upper()
             if any(k in up for k in ('CLOUD_PROJECT_NOT_APPROVED', 'ACTION_NOT_PERMITTED', 'DEVELOPER_TOKEN',
                                      'ACCESS LEVEL', 'NOT ALLOWED FOR EXPLORER')):
