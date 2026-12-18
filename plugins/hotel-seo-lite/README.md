@@ -40,7 +40,8 @@ You need access to the private repo and a GitHub login on your computer (see "Be
      credit count.
 4. Site logins: export the team's site sheet as `sites.csv` into the work folder (columns Website Name, App name,
    User name, App Password, Content endpoint). It holds application passwords: never commit it.
-5. Optional: Bing Webmaster, with `! uv run --quiet --project "<plugin>/server" hotel-seo-bing-login`.
+5. Optional: Bing Webmaster (links, sitemaps and extra keyword ideas). Put `BING_WEBMASTER_API_KEY=` in `.env` (Bing
+   Webmaster Tools, Settings, API access), or save it once per computer with `! uv run --quiet --project "<plugin>/server" hotel-seo-bing-login`.
 6. Check: `/hotel-seo-lite init --check` shows what works and what is missing. After the Google sign-in, run `/mcp`
    so the Search Console and GA4 servers reconnect.
 

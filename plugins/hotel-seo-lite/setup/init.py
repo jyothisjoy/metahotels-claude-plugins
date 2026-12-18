@@ -317,7 +317,7 @@ def main():
     ok = final_check()
     say('\nAll set. Crawl a hotel website: /hotel-seo-lite crawl example-hotel.com' if ok
         else '\nSome checks failed; see the fix lines above.')
-    say('API keys: MOZ_API, GEOAPIFY_KEY, SERPER_API in the work folder .env. '
+    say('API keys: MOZ_API, GEOAPIFY_KEY, SERPER_API, BING_WEBMASTER_API_KEY in the work folder .env. '
         'Site logins: sites.csv in the work folder.')
     sys.exit(0 if ok else 1)
 

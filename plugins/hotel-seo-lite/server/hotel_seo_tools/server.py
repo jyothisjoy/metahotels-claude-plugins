@@ -744,7 +744,8 @@ def keyword_expand(domain: str, slug: str, market: str, refresh: bool = False, w
     """Keyword Planner for one hotel x market, in the market's country and language: ideas from the seeds and the
     hotel's main page, volumes for seeds + ideas + Search Console queries. Writes ideas.csv, volumes.csv,
     candidates.csv (spelling variants merged, at most 1,500). Cached per market for 30 days (refresh=true ignores
-    the cache). ru-RU uses the Yandex Wordstat results instead (wordstat_plan, wordstat_import). Background job."""
+    the cache). ru-RU uses the Yandex Wordstat results instead (wordstat_plan, wordstat_import). With a Bing
+    key, Bing adds ideas and its own impressions and positions (never added to Google's). Background job."""
     from . import keyword_research as kr
     job = _start_job('keywords', _kw, kr.keyword_expand, domain, slug, market, refresh=refresh)
     return _wait(job, wait_seconds)

@@ -49,6 +49,11 @@ Keyword Planner cache, so the second hotel in the same market costs fewer calls.
 3. **`keyword_expand(domain, slug, market)`** (background job; call `job_status` while it runs). It gets Keyword
    Planner ideas and searches per month for the market's country and language. If it stops on quota, tell the
    user and run it again later: finished calls are cached. **For `ru-RU`, do the Russia steps below first.**
+   With a Bing key it also asks Bing (free, not for `ru-RU`): up to 10 related searches per seed for 20 seeds join the
+   candidates (source `bing`), and `bing_impressions` and `bing_position` appear in the files and the spreadsheet.
+   Read `bing.status` in the result: pass on a problem in plain words and carry on, since Google's research is
+   complete without Bing. Bing impressions are not searches: never add them to Google's volumes or compare the two.
+   They do not change the score. A kept search at `bing_position` 4 to 20 is worth mentioning as a quick win on Bing.
 4. **Label every candidate.** Call `keyword_candidates` page by page (150 at a time), then **`save_keyword_labels`**
    for each page: `{keyword, keep, type, intent, relevance, variant_group, english, note?}`.
    - `intent`: `book` (ready to book), `research` (comparing), `info` (a fact), `navigational` (looking for a

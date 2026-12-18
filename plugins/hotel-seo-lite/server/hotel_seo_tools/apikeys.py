@@ -61,6 +61,12 @@ def _dotenv():
     return read_dotenv(paths.work_dir() / '.env')
 
 
+def from_dotenv(names):
+    """The first of these variables set in the work folder's .env, or ''."""
+    env = _dotenv()
+    return next(((env.get(v) or '').strip() for v in names if (env.get(v) or '').strip()), '')
+
+
 def where(name):
     """Where the key for `name` comes from: '.env (<VAR>)', 'hotel-seo-key-login', or ''."""
     env = _dotenv()
@@ -89,11 +95,8 @@ def env():
         if v:
             out[k['env']] = v
     from . import bing
-    if bing.CONFIG.exists():
-        try:
-            out['BING_WEBMASTER_API_KEY'] = json.loads(bing.CONFIG.read_text())['api_key']
-        except (OSError, ValueError, KeyError):
-            pass
+    if bing.key():
+        out['BING_WEBMASTER_API_KEY'] = bing.key()
     return out
 
 

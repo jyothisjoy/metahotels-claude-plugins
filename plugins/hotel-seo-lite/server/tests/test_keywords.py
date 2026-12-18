@@ -216,6 +216,7 @@ def fake_apis(monkeypatch):
                 'gl': gl}
 
     from hotel_seo_tools import snapshot
+    monkeypatch.setattr(kr.bing, 'configured', lambda: (False, 'no key'))
     monkeypatch.setattr(keywords, 'ideas', ideas)
     monkeypatch.setattr(keywords, 'volumes', volumes)
     monkeypatch.setattr(snapshot, 'gsc_rows', gsc_rows)

@@ -1,33 +1,50 @@
 """Bing Webmaster Tools API: incoming links (instead of Search Console's Links export, which has no
-API) and Bing sitemap status (instead of the Bing sitemap screenshot in the re-check).
+API), Bing sitemap status (instead of the Bing sitemap screenshot in the re-check), and keyword data:
+searches related to a phrase (related) and the site's own searches on Bing (own_searches).
 
-Needs a Bing Webmaster API key (Bing Webmaster Tools -> Settings -> API access -> API key), stored
-once per machine with `hotel-seo-bing-login` (typed by the user, hidden). One key covers every site
-in that Bing account.
+Needs a Bing Webmaster API key (Bing Webmaster Tools -> Settings -> API access -> API key): BING_WEBMASTER_API_KEY
+in the work folder's .env, or else stored once per machine with `hotel-seo-bing-login` (typed by the user, hidden).
+One key covers every site in that Bing account.
 """
 import argparse
 import getpass
 import json
 import re
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import requests
 
-from . import paths
+from . import apikeys, paths
 
 CONFIG = paths.HOME / 'bing.json'
 BASE = 'https://ssl.bing.com/webmaster/api.svc/json/'
+DOTENV = ('BING_WEBMASTER_API_KEY', 'BING_API_KEY', 'BING_API')
 
 
 def configured():
-    return (True, '') if CONFIG.exists() else (False, f'no Bing API key: run hotel-seo-bing-login ({CONFIG})')
+    return (True, '') if key() else (False, f'no Bing API key: add {DOTENV[0]}=... to the .env file in the work '
+                                            'folder, or run hotel-seo-bing-login')
+
+
+def key():
+    """The Bing key: the work folder's .env first, then the one saved with hotel-seo-bing-login; '' if neither."""
+    v = apikeys.from_dotenv(DOTENV)
+    if v:
+        return v
+    try:
+        return str(json.loads(CONFIG.read_text(encoding='utf-8')).get('api_key') or '').strip()
+    except (OSError, ValueError, AttributeError):
+        return ''
 
 
 def _call(method, **params):
-    key = json.loads(CONFIG.read_text())['api_key']
-    r = requests.get(BASE + method, params=dict(params, apikey=key), timeout=60)
+    k = key()
+    try:
+        r = requests.get(BASE + method, params=dict(params, apikey=k), timeout=60)
+    except requests.RequestException as e:      # its text holds the URL, and the URL holds the key
+        raise RuntimeError(f'Bing {method}: {type(e).__name__}') from None
     if r.status_code != 200:
-        raise RuntimeError(f'Bing {method}: {r.status_code} {r.text[:200]}')
+        raise RuntimeError(f'Bing {method}: {r.status_code} {r.text[:200]}'.replace(k, '***'))
     return r.json().get('d')
 
 
@@ -89,14 +106,48 @@ def report(site, out_dir='', max_pages=20, detail_targets=10):
     return result
 
 
+def related(phrase, country, lang, days=28):
+    """[{'keyword', 'impressions'}]: searches related to a phrase and how often each was shown on Bing in one country
+    and language over the last `days` days, most shown first. Impressions, not searches: never add them to Google's."""
+    end = date.today() - timedelta(days=3)
+    rows = _call('GetRelatedKeywords', q=phrase, country=country.lower(), language=f'{lang}-{country.upper()}',
+                 startDate=(end - timedelta(days=days)).isoformat(), endDate=end.isoformat()) or []
+    if not isinstance(rows, list) or any(not isinstance(r, dict) or 'Query' not in r or 'Impressions' not in r
+                                         for r in rows):
+        raise RuntimeError('Bing GetRelatedKeywords: the answer is not in the expected form')
+    return sorted(({'keyword': str(r['Query']), 'impressions': int(r['Impressions'] or 0)} for r in rows
+                   if r['Query']), key=lambda r: -r['impressions'])
+
+
+def own_searches(site, days=90):
+    """{search: {'impressions', 'clicks', 'position'}} where the site was shown on Bing in the last `days` days, the
+    whole site in every country; None when the site is not in this Bing account."""
+    bsite, _ = _site(site)
+    if not bsite:
+        return None
+    since = (date.today() - timedelta(days=days)).isoformat()
+    agg = {}
+    for r in _call('GetQueryStats', siteUrl=bsite) or []:
+        q, imp = r.get('Query'), int(r.get('Impressions') or 0)
+        if not q or not imp or str(_date(r.get('Date')) or '') < since:
+            continue
+        a = agg.setdefault(q, {'impressions': 0, 'clicks': 0, '_pos': 0})
+        a['impressions'] += imp
+        a['clicks'] += int(r.get('Clicks') or 0)
+        a['_pos'] += (r.get('AvgImpressionPosition') or 0) * imp
+    for a in agg.values():
+        a['position'] = round(a.pop('_pos') / a['impressions'], 1) or None
+    return agg
+
+
 def login():
     """hotel-seo-bing-login: store the Bing Webmaster API key (typed, hidden)."""
     argparse.ArgumentParser(description='Save the Bing Webmaster Tools API key.').parse_args()
-    key = getpass.getpass('Bing Webmaster API key (hidden): ').strip()
-    if not key:
+    typed = getpass.getpass('Bing Webmaster API key (hidden): ').strip()
+    if not typed:
         raise SystemExit('Nothing saved.')
     paths.HOME.mkdir(parents=True, exist_ok=True)
-    paths.write_private(CONFIG, json.dumps({'api_key': key}))
+    paths.write_private(CONFIG, json.dumps({'api_key': typed}))
     try:
         CONFIG.chmod(0o600)
     except OSError:

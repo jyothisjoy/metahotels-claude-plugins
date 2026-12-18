@@ -28,7 +28,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import group, keywords, languages, markets, paths, wordstat
+from . import bing, group, keywords, languages, markets, paths, wordstat
 
 TYPES = ('brand', 'brand-intent', 'landmark', 'feature', 'room-offer', 'seasonal', 'question', 'generic',
          'competitor')
@@ -578,6 +578,9 @@ def keyword_expand(domain, slug, market, refresh=False, progress=None):
             time.sleep(1)
         for r in rows:
             ideas.setdefault(norm(r['keyword']), r)
+    say('Bing')
+    bing_shown, bing_new, bing_own, bing_status = _bing(ctx, seeds, cache, days, refresh)
+    _json_write(_cache_file(mid), cache)
     # every keyword we know of
     gsc_lang = {norm(q['query']): q for q in (src.get('gsc_language') or {}).get('queries') or []}
     gsc_ctry = {norm(q['query']): q for q in (src.get('gsc_country') or {}).get('queries') or []}
@@ -589,6 +592,8 @@ def keyword_expand(domain, slug, market, refresh=False, progress=None):
     for d in (gsc_lang, gsc_ctry):
         for n, q in d.items():
             texts.setdefault(n, q['query'])
+    for n, kw in bing_new.items():
+        texts.setdefault(n, kw)
     # volumes (cached per keyword per market)
     todo = [t for n, t in texts.items() if refresh or not _fresh(cache['volumes'].get(n, {}), days)]
     calls['from_cache'] += len(texts) - len(todo)
@@ -628,11 +633,59 @@ def keyword_expand(domain, slug, market, refresh=False, progress=None):
     files.append(_csv_write(kdir / 'volumes.csv', sorted(vrows, key=lambda r: -r['volume']),
                             ['keyword', 'volume', 'trend_12m_pct', 'peak', 'peak_avg', 'competition', 'low_top_bid',
                              'high_top_bid', 'monthly'], meta))
-    cands = merge_candidates(seeds, ideas, vrows, gsc_lang, gsc_ctry, cfg.get('candidates_cap', 1500))
+    cands = merge_candidates(seeds, ideas, vrows, gsc_lang, gsc_ctry, cfg.get('candidates_cap', 1500),
+                             (bing_shown, bing_new, bing_own))
     files.append(_csv_write(kdir / 'candidates.csv', cands, CANDIDATE_COLUMNS, meta))
     return {'market': mid, 'files': files, 'candidates': len(cands), 'ideas': len(ideas), 'keywords_known': len(texts),
-            'keyword_planner': calls,
+            'keyword_planner': calls, 'bing': bing_status,
             'next': 'Label every candidate: keyword_candidates (pages of 150) then save_keyword_labels.'}
+
+
+BING_SEEDS, BING_NEW_PER_SEED = 20, 10
+# non-brand phrases first: related searches of the hotel's own name bring little
+BING_ORDER = ('landmark', 'feature', 'room-offer', 'generic', 'seasonal', 'question', 'brand-intent', 'brand')
+
+
+def _bing(ctx, seeds, cache, days, refresh):
+    """Extra ideas and Bing figures, when a Bing key is set. (shown, new, own, status): impressions of every related
+    search, the few per seed that become candidates, the site's own Bing searches. A Bing problem never stops the
+    research: it ends up in status."""
+    ok, why_not = bing.configured()
+    if not ok:
+        return {}, {}, {}, {'status': f'skipped: {why_not}'}
+    m = ctx['market']
+    picked = sorted((s for s in seeds if s['type'] in BING_ORDER), key=lambda s: BING_ORDER.index(s['type']))
+    shown, new, own, problems, calls = {}, {}, {}, [], 0
+    store = cache.setdefault('bing', {})
+    for s in picked[:BING_SEEDS]:
+        hit = store.get(s['norm'])
+        if not hit or refresh or not _fresh(hit, days):
+            try:
+                hit = {'fetched': today(), 'rows': bing.related(s['keyword'], m['country'], m['lang'])}
+            except Exception as e:  # noqa: BLE001
+                problems.append(f'related searches: {str(e)[:200]}')
+                break                                        # a refused key or a changed answer fails for every seed
+            store[s['norm']] = hit
+            calls += 1
+            time.sleep(0.3)
+        added = 0
+        for r in hit['rows']:
+            n = norm(r['keyword'])
+            if not n:
+                continue
+            shown[n] = max(shown.get(n, 0), r['impressions'])
+            if added < BING_NEW_PER_SEED and r['impressions']:
+                new.setdefault(n, r['keyword'])
+                added += 1
+    try:
+        mine = bing.own_searches(ctx['site'])
+        if mine is None:
+            problems.append('this site is not in the Bing Webmaster account, so there are no Bing positions')
+        own = {norm(q): v for q, v in (mine or {}).items()}
+    except Exception as e:  # noqa: BLE001
+        problems.append(f'own searches: {str(e)[:200]}')
+    return shown, new, own, {'status': 'ok' if not problems else 'partly: ' + '; '.join(problems), 'calls': calls,
+                             'related_searches': len(shown), 'own_searches': len(own)}
 
 
 def _expand_wordstat(ctx, seeds, src, cfg):
@@ -667,12 +720,14 @@ def _expand_wordstat(ctx, seeds, src, cfg):
 CANDIDATE_COLUMNS = ['keyword', 'variant_key', 'variants', 'sources', 'seed_type', 'volume', 'trend_12m_pct', 'peak',
                      'peak_avg', 'competition', 'low_top_bid', 'high_top_bid', 'gsc_impressions', 'gsc_clicks',
                      'gsc_position', 'gsc_country_impressions', 'gsc_country_clicks', 'gsc_country_position',
-                     'gsc_pages', 'monthly']
+                     'gsc_pages', 'bing_impressions', 'bing_position', 'monthly']
 
 
-def merge_candidates(seeds, ideas, vrows, gsc_lang, gsc_ctry, cap):
+def merge_candidates(seeds, ideas, vrows, gsc_lang, gsc_ctry, cap, bing_data=({}, {}, {})):
     """One row per search (spelling variants merged on variant_key: the spelling with most searches leads), with
-    its sources, volume and Search Console numbers in the language and from the country."""
+    its sources, volume and Search Console numbers in the language and from the country. Bing's figures sit beside
+    them and change neither the order nor the score."""
+    bing_shown, bing_new, bing_own = bing_data
     by_norm = {norm(v['keyword']): v for v in vrows}
     seed_type = {s['norm']: s['type'] for s in seeds}
     groups = defaultdict(list)
@@ -683,7 +738,7 @@ def merge_candidates(seeds, ideas, vrows, gsc_lang, gsc_ctry, cap):
         ns.sort(key=lambda n: (-by_norm[n]['volume'], -(gsc_lang.get(n, {}).get('impressions') or 0), n))
         lead = by_norm[ns[0]]
         srcs = sorted({s for n in ns for s, d in (('seed', seed_type), ('idea', ideas), ('gsc', gsc_lang),
-                                                  ('gsc-country', gsc_ctry)) if n in d})
+                                                  ('gsc-country', gsc_ctry), ('bing', bing_new)) if n in d})
         row = {k: lead[k] for k in ('keyword', 'volume', 'trend_12m_pct', 'peak', 'peak_avg', 'competition',
                                     'low_top_bid', 'high_top_bid', 'monthly')}
         row.update({'variant_key': vk, 'variants': [by_norm[n]['keyword'] for n in ns[1:]], 'sources': srcs,
@@ -695,6 +750,9 @@ def merge_candidates(seeds, ideas, vrows, gsc_lang, gsc_ctry, cap):
             row[f'{prefix}_clicks'] = sum(h['clicks'] for h in hits)
             row[f'{prefix}_position'] = round(sum((h['position'] or 0) * h['impressions'] for h in hits) / imp, 1) \
                 if imp else None
+        row['bing_impressions'] = max((bing_shown[n] for n in ns if n in bing_shown), default=None)
+        row['bing_position'] = min((bing_own[n]['position'] for n in ns if (bing_own.get(n) or {}).get('position')),
+                                   default=None)
         pages = Counter()
         for d in (gsc_lang, gsc_ctry):
             for n in ns:
@@ -717,7 +775,7 @@ def load_candidates(kdir):
         for k in ('volume', 'gsc_impressions', 'gsc_clicks', 'gsc_country_impressions', 'gsc_country_clicks',
                   'peak_avg'):
             r[k] = _num(r.get(k))
-        for k in ('gsc_position', 'gsc_country_position', 'trend_12m_pct'):
+        for k in ('gsc_position', 'gsc_country_position', 'trend_12m_pct', 'bing_impressions', 'bing_position'):
             r[k] = _maybe(r.get(k))
         for k in ('variants', 'sources', 'gsc_pages', 'monthly'):
             try:
@@ -940,7 +998,7 @@ def score_rows(ctx, with_serp=True):
 
 SCORED_COLUMNS = ['keyword', 'type', 'intent', 'relevance', 'english', 'volume', 'peak', 'peak_avg', 'trend_12m_pct',
                   'position', 'serp_position', 'ota_share', 'volume_factor', 'relevance_factor', 'win_factor', 'score',
-                  'priority', 'why', 'gsc_clicks', 'gsc_country_clicks', 'gsc_pages', 'variants', 'note']
+                  'priority', 'why', 'bing_impressions', 'bing_position', 'gsc_clicks', 'gsc_country_clicks', 'gsc_pages', 'variants', 'note']
 
 
 def keyword_score(domain, slug, market):
@@ -960,7 +1018,7 @@ def load_scored(kdir):
     for r in rows:
         for k in ('volume', 'score', 'relevance', 'gsc_clicks', 'gsc_country_clicks', 'peak_avg'):
             r[k] = _num(r.get(k))
-        for k in ('position', 'serp_position', 'ota_share'):
+        for k in ('position', 'serp_position', 'ota_share', 'bing_impressions', 'bing_position'):
             r[k] = _maybe(r.get(k))
         for k in ('gsc_pages', 'variants'):
             try:
@@ -1504,8 +1562,8 @@ def _xlsx(path, datas, day):
         for kdir in sorted((hdir / 'keywords').glob('*-*')):
             for r in load_scored(kdir):
                 opp.append([d['hotel'], kdir.name, r['keyword'], r.get('english', ''), r['type'], r['intent'],
-                            int(r['volume']), r.get('peak', ''), r.get('position'), r['score'], r['priority'],
-                            r['why']])
+                            int(r['volume']), r.get('peak', ''), r.get('position'), r['bing_impressions'],
+                            r['bing_position'], r['score'], r['priority'], r['why']])
         for r in _csv_read(hdir / 'keyword-map.csv'):
             kmap.append([d['hotel'], r['market'], r['keyword'], r['english'], r['type'], int(_num(r['volume'])),
                          r['priority'], r['current_position'], r['current_page'], r['target_page'], r['action'],
@@ -1520,7 +1578,7 @@ def _xlsx(path, datas, day):
     sheet('Summary', ['Hotel', 'Market', 'Country', 'Language', 'Searches a month', 'Your clicks', 'Brand search',
                       'Brand position'], summary)
     sheet('Opportunities', ['Hotel', 'Market', 'Keyword', 'In English', 'Type', 'Intent', 'Searches a month', 'Peak',
-                            'Position now', 'Score', 'Priority', 'Why'], opp, {'Why': 70})
+                            'Position now', 'Bing impressions', 'Bing position', 'Score', 'Priority', 'Why'], opp, {'Why': 70})
     sheet('Keyword map', ['Hotel', 'Market', 'Keyword', 'In English', 'Type', 'Searches a month', 'Priority',
                           'Position now', 'Page now', 'Target page', 'Action', 'Flags', 'Evidence'], kmap)
     sheet('Pages to create', ['Hotel', 'Action', 'Page', 'Markets', 'Searches a month (Google)',
@@ -1533,6 +1591,9 @@ def _xlsx(path, datas, day):
                              'language. Rounded by Google.'],
         ['Searches a month, ru-RU', 'Yandex Wordstat: searches in the last month containing the words. Counts '
                                     'overlap: do not add them up or compare them with Google.'],
+        ['Bing impressions', 'How often Bing showed results for the search in the market, about the last 4 weeks. Not '
+                             'searches: do not add them to Google. Empty when Bing gave no figure or has no key.'],
+        ['Bing position', 'Bing Webmaster average position, last 90 days, whole site and every country.'],
         ['Position', 'Search Console average position (16 months) unless a paid ranking check was run.'],
         ['Score', 'log10(searches + 10) x relevance x chance to win; weights in data/keyword-scoring.json.'],
         ['Priority', 'High = top 20% of scores in the market, medium = next 40%, low = the rest.'],

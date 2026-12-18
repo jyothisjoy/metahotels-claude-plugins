@@ -22,7 +22,8 @@ The plugin root is two folders above the skill (`<plugin>/skills/hotel-seo-lite`
    - `GEOAPIFY_KEY=` — myprojects.geoapify.com, free (`nearby_places`).
    - `SERPER_API=` — serper.dev (`serp_check`).
    - Per machine instead: `! uv run --quiet --project "<plugin>/server" hotel-seo-key-login moz|geoapify|serper`.
-5. **Optional:** Bing Webmaster (`! uv run --quiet --project "<plugin>/server" hotel-seo-bing-login`).
+5. **Optional:** Bing Webmaster (links, sitemaps, extra keyword ideas): `BING_WEBMASTER_API_KEY=` in `.env`, from Bing
+   Webmaster Tools → Settings → API access; or save it for every work folder (`! uv run --quiet --project "<plugin>/server" hotel-seo-bing-login`).
 6. **sites.csv:** the exported site sheet saved as `sites.csv` in the work folder root (columns Website Name, App name,
    User name, App Password, Content endpoint). `sites_csv_status` shows incomplete rows by name.
 7. **Check:** step 2's command with `--check`, then `health_check`. Tell the user what was set up; `/mcp` reconnects
