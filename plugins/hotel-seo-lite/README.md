@@ -101,6 +101,8 @@ the review sign-off and the review contact).
 Keyword research per hotel and market (`de-DE`, `ru-RU`, `ar-SA`), written the way people in that country search,
 not translated. It gets Keyword Planner volumes, labels and scores every keyword, and maps each one to the page that
 should rank for it (keep, improve, create, translate or merge). It picks 15 to 30 keywords per market to follow.
+For Russia (`ru-RU`) it uses Yandex Wordstat: the plugin chooses the Russian phrases, and Claude reads the results in
+your Chrome once you sign in to Yandex, or you download them with a step-by-step guide.
 `--serp` checks page one with Serper (paid; asks first). You get a PDF per hotel (and a Group Keyword Summary), a
 spreadsheet and `keyword-research.json` in `<domain>/keyword-research-<date>/`.
 

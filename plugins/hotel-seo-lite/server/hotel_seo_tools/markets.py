@@ -72,7 +72,8 @@ def destination(city, extra=''):
 
 
 # Countries Google Ads (Keyword Planner) cannot target, and the market used for their language instead.
-# Google Ads has not served Russia or Belarus since 2022: Russian-language demand is read from Kazakhstan.
+# Google Ads has not served Russia or Belarus since 2022: Russian-language demand is read from Kazakhstan. Adding
+# RU/ru to a hotel (edit_site) reads Russia itself from Yandex Wordstat (wordstat.py).
 ADS_BLOCKED = {'RU': 'KZ', 'BY': 'KZ'}
 # The main country of a site language, for a language no destination market covers.
 LANG_COUNTRY = {'en': 'GB', 'ru': 'KZ', 'de': 'DE', 'fr': 'FR', 'es': 'ES', 'it': 'IT', 'zh': 'CN', 'pl': 'PL',

@@ -14,7 +14,7 @@ Per hotel (hotel dir: the domain folder for a single hotel, hotels/<slug>/ in a 
 <domain>/keyword-research-<date>/  PDF per hotel (+ group summary), XLSX, keyword-research.json
 
 Keyword Planner answers are cached per market for 30 days in ~/.metahotels-seo/keyword-cache/ (shared by the
-hotels of a group); refresh=True ignores the cache.
+hotels of a group); refresh=True ignores the cache. ru-RU uses Yandex Wordstat results instead (wordstat.py).
 """
 import csv
 import hashlib
@@ -28,7 +28,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import group, keywords, languages, markets, paths
+from . import group, keywords, languages, markets, paths, wordstat
 
 TYPES = ('brand', 'brand-intent', 'landmark', 'feature', 'room-offer', 'seasonal', 'question', 'generic',
          'competitor')
@@ -541,6 +541,8 @@ def keyword_expand(domain, slug, market, refresh=False, progress=None):
     if not seeds:
         raise Skip('no seeds yet: run keyword_sources and save_keyword_seeds first')
     src = _json_read(kdir / 'sources.json', {}) or {}
+    if wordstat.used_for(m):
+        return _expand_wordstat(ctx, seeds, src, cfg)
     cache = _cache_load(mid)
     days = cfg.get('cache_days', 30)
     calls = {'ideas_calls': 0, 'volume_calls': 0, 'from_cache': 0}
@@ -630,6 +632,35 @@ def keyword_expand(domain, slug, market, refresh=False, progress=None):
     files.append(_csv_write(kdir / 'candidates.csv', cands, CANDIDATE_COLUMNS, meta))
     return {'market': mid, 'files': files, 'candidates': len(cands), 'ideas': len(ideas), 'keywords_known': len(texts),
             'keyword_planner': calls,
+            'next': 'Label every candidate: keyword_candidates (pages of 150) then save_keyword_labels.'}
+
+
+def _expand_wordstat(ctx, seeds, src, cfg):
+    """keyword_expand for ru-RU: the Wordstat results are both the ideas and the volumes."""
+    kdir, mid = ctx['kdir'], ctx['mid']
+    ideas, files_read = wordstat.load(kdir, norm)
+    if not ideas:
+        raise Skip('ru-RU uses Yandex Wordstat and there are no readable results yet: run wordstat_plan, collect the '
+                   'results (references/keywords.md, Russia), then wordstat_import')
+    gsc_lang = {norm(q['query']): q for q in (src.get('gsc_language') or {}).get('queries') or []}
+    gsc_ctry = {norm(q['query']): q for q in (src.get('gsc_country') or {}).get('queries') or []}
+    texts = {s['norm']: s['keyword'] for s in seeds}
+    for n, r in ideas.items():
+        texts.setdefault(n, r['keyword'])
+    for d in (gsc_lang, gsc_ctry):
+        for n, q in d.items():
+            texts.setdefault(n, q['query'])
+    vrows = [{'keyword': t, 'volume': (ideas.get(n) or {}).get('avg_monthly_searches') or 0, 'trend_12m_pct': None,
+              'peak': '', 'peak_avg': None, 'competition': '', 'low_top_bid': '', 'high_top_bid': '', 'monthly': []}
+             for n, t in texts.items()]
+    meta = _meta(ctx, {'volume_source': 'Yandex Wordstat'})
+    files = [_csv_write(kdir / 'ideas.csv', sorted(ideas.values(), key=lambda r: -r['avg_monthly_searches']),
+                        ['keyword', 'avg_monthly_searches'], meta),
+             _csv_write(kdir / 'volumes.csv', sorted(vrows, key=lambda r: -r['volume']), ['keyword', 'volume'], meta)]
+    cands = merge_candidates(seeds, ideas, vrows, gsc_lang, gsc_ctry, cfg.get('candidates_cap', 1500))
+    files.append(_csv_write(kdir / 'candidates.csv', cands, CANDIDATE_COLUMNS, meta))
+    return {'market': mid, 'files': files, 'candidates': len(cands), 'ideas': len(ideas), 'keywords_known': len(texts),
+            'wordstat_files': files_read, 'without_a_number': sum(1 for n in texts if n not in ideas),
             'next': 'Label every candidate: keyword_candidates (pages of 150) then save_keyword_labels.'}
 
 
@@ -852,11 +883,14 @@ def score_one(r, cfg, ota_share=None):
     return round(vf * rf * wf, 4), vf, rf, wf
 
 
-def why(r, cname, ota_share=None):
+def why(r, cname, ota_share=None, yandex=False):
     """One plain-English line: how many search it and where the hotel is now."""
     vol = r['volume']
     lead = (f'People in {cname} search this about {nice(vol)} times a month' if vol >= 10 else
             f'Few searches from {cname} (under 10 a month)')
+    if yandex:
+        lead = (f'About {nice(vol)} Yandex searches a month in {cname} contain these words' if vol else
+                'Not in the Yandex results we collected, so we have no number for it')
     if r['type'] in ('brand', 'brand-intent'):
         pos = r.get('position')
         tail = 'it is your own name, so it should be at position 1' + (f'; you are at position {pos_text(pos)}' if pos and pos_text(pos) != '1'
@@ -877,7 +911,7 @@ def why(r, cname, ota_share=None):
         tail += f'; {r["peak"]}'
     if ota_share is not None and ota_share >= 0.7:
         tail += '; booking sites fill most of page one'
-    return f'{lead}; {tail}.'
+    return f'{lead}; on Google, {tail}.' if yandex else f'{lead}; {tail}.'
 
 
 def score_rows(ctx, with_serp=True):
@@ -893,7 +927,7 @@ def score_rows(ctx, with_serp=True):
             r['serp_position'] = spos
         r['ota_share'] = round(ota, 2) if ota is not None else ''
         r['score'], r['volume_factor'], r['relevance_factor'], r['win_factor'] = score_one(r, cfg, ota)
-        r['why'] = why(r, cname, ota)
+        r['why'] = why(r, cname, ota, wordstat.used_for(ctx['market']))
         out.append(r)
     out.sort(key=lambda r: -r['score'])
     n = len(out)
@@ -1168,6 +1202,21 @@ ACTION_TEXT = {'keep': 'Keep as it is', 'optimise': 'Improve this page for the s
                'create page': 'Create a page', 'translate page': 'Translate the page', 'merge': 'Merge the two pages'}
 
 
+def _yandex(mid):
+    return wordstat.used_for(parse_market(mid))
+
+
+def searches_text(google, yandex=0):
+    """Google and Yandex counts measure different things: shown side by side, never added."""
+    if not yandex:
+        return nice(google)
+    return (f'{nice(google)} + ' if google else '') + f'{nice(yandex)} (Yandex)'
+
+
+def _mk_searches(mk):
+    return searches_text(0, mk['searches']) if mk['source'] == 'yandex' else nice(mk['searches'])
+
+
 def _pages_to_make(rows):
     """Map rows that need a new or translated page, grouped: one entry per page to make."""
     groups = {}
@@ -1181,15 +1230,18 @@ def _pages_to_make(rows):
             key = (r['action'], r['lang'], GAP_PAGE.get(r['type'], 'page'))
             label = f"{lang_name(r['lang'])} {GAP_PAGE.get(r['type'], 'page').replace('-', ' ')} page"
         g = groups.setdefault(key, {'key': '|'.join(key), 'action': r['action'], 'lang': r['lang'], 'page': label,
-                                    'keywords': [], 'searches': 0, 'markets': set()})
+                                    'keywords': [], '_rows': [], 'markets': set()})
         g['keywords'].append(r['keyword'])
-        g['searches'] += int(_num(r['volume']))
+        g['_rows'].append(r)
         g['markets'].add(r['market'])
     out = []
     for g in groups.values():
         g['markets'] = sorted(g['markets'])
+        rs = g.pop('_rows')
+        g['searches'] = sum(int(_num(r['volume'])) for r in rs if not _yandex(r['market']))
+        g['searches_yandex'] = wordstat.net_total([r for r in rs if _yandex(r['market'])], norm)
         out.append(g)
-    return sorted(out, key=lambda g: (g['action'], -g['searches']))
+    return sorted(out, key=lambda g: (g['action'], -max(g['searches'], g['searches_yandex'])))
 
 
 def hotel_data(domain, slug):
@@ -1223,7 +1275,9 @@ def hotel_data(domain, slug):
                                       'above': above[0]['domain']})
         markets_out.append({
             'market': mid, 'country': cc, 'country_name': country_name(cc), 'lang': lang, 'lang_name': lang_name(lang),
-            'searches': sum(int(r['volume']) for r in scored), 'clicks': int(clicks),
+            'source': 'yandex' if _yandex(mid) else 'google',
+            'searches': wordstat.net_total(scored, norm) if _yandex(mid) else sum(int(r['volume']) for r in scored),
+            'clicks': int(clicks),
             'brand_keyword': b['keyword'] if b else '', 'brand_position': (b.get('serp_position') or b.get('position'))
             if b else None,
             'top': [{k: r.get(k) for k in ('keyword', 'english', 'type', 'volume', 'position', 'peak', 'score',
@@ -1292,17 +1346,21 @@ def _doc_hotel(data, narr, day):
     briefs = narr.get('briefs') or {}
     en = lambda t: t.get('english') or meanings.get(t['keyword']) or (t['keyword'] if plain_english(t['keyword'])  # noqa: E731
                                                                        else '')
+    sources = {m['source'] for m in data['markets']}
     secs = []
     secs.append({'title': 'Summary', 'blocks': [{'ul': narr['summary']}]})
     rows = []
     for mk in sorted(data['markets'], key=lambda m: -m['searches']):
         top = mk['top'][0] if mk['top'] else None
         bp = mk['brand_position']
-        rows.append([f"{mk['country_name']}", mk['lang_name'], nice(mk['searches']), nice(mk['clicks']),
+        rows.append([f"{mk['country_name']}", mk['lang_name'], _mk_searches(mk), nice(mk['clicks']),
                      pos_text(bp), top['keyword'] if top else '',
                      (en(top) if mk['lang'] != 'en' else '') if top else ''])
     secs.append({'title': 'Markets', 'why': 'Where guests search from, in which language, and how much. "Searches '
-                 'a month" adds up the searches we kept for this hotel (Google Ads estimates, rounded).',
+                 'a month" adds up the searches we kept for this hotel ('
+                 + ('Google Ads estimates, rounded).' if 'google' in sources else 'rounded).')
+                 + (' Russia is counted on Yandex, in a different way, so do not compare it with the Google '
+                    'markets.' if 'yandex' in sources else ''),
                  'blocks': [{'table': {'columns': ['Market', 'Language', 'Searches a month', 'Your clicks (Google)',
                                                    'Your name: position', 'Top opportunity', 'In English'],
                                        'rows': rows}}]})
@@ -1331,7 +1389,7 @@ def _doc_hotel(data, narr, day):
         blocks.append({'table': {'columns': ['Page', 'Searches it would serve', 'Searches a month', 'Brief'],
                                  'rows': [[g['page'], ', '.join(g['keywords'][:6]) +
                                            (f" and {len(g['keywords']) - 6} more" if len(g['keywords']) > 6 else ''),
-                                           nice(g['searches']), briefs.get(g['key'], '')] for g in group_]}})
+                                           searches_text(g['searches'], g['searches_yandex']), briefs.get(g['key'], '')] for g in group_]}})
     if not blocks:
         blocks = [{'p': 'No new or translated pages are needed for the searches we kept.'}]
     secs.append({'title': 'Pages to create or translate', 'blocks': blocks})
@@ -1363,8 +1421,11 @@ def _doc_hotel(data, narr, day):
     area = (data['destination'] or '').replace('-', ' ').title() or "the hotel's area"
     method = [f"Search Console: your own Google data from {day_text(dates.get('from'))} to {day_text(dates.get('to'))}, per "
               'language and, where available, from each market\'s country.',
-              'Keyword Planner (Google Ads): searches a month in each market\'s country and language. These are '
-              'Google\'s estimates, rounded, averaged over 12 months.',
+              *(['Keyword Planner (Google Ads): searches a month in each market\'s country and language. These are '
+                 'Google\'s estimates, rounded, averaged over 12 months.'] if 'google' in sources else []),
+              *(['Yandex Wordstat (wordstat.yandex.ru): searches in Russia in the last month that contain the words, '
+                 'so a short search includes the longer ones. Totals leave out that overlap where we can see it. '
+                 'Positions are from Google; we did not check positions on Yandex.'] if 'yandex' in sources else []),
               f"Markets: {', '.join(m['market'] for m in data['markets'])}. They start from the usual guest countries "
               f"for {area} and were confirmed when the site was set up.",
               'Each search was scored by how often it is searched, how well it describes the hotel, and how '
@@ -1383,14 +1444,15 @@ def _doc_group(datas, narr, day, group_name):
     rows = []
     for d in datas:
         bps = [m['brand_position'] for m in d['markets'] if m['brand_position']]
-        rows.append([d['hotel'], str(len(d['markets'])), nice(sum(m['searches'] for m in d['markets'])),
+        rows.append([d['hotel'], str(len(d['markets'])), searches_text(*(
+                         sum(m['searches'] for m in d['markets'] if m['source'] == s) for s in ('google', 'yandex'))),
                      f"{sum(1 for b in bps if b <= 1.5)} of {len(d['markets'])}" if d['markets'] else '',
                      str(len(d['pages_to_make']))])
     secs.append({'title': 'Hotels', 'blocks': [{'table': {'columns': ['Hotel', 'Markets', 'Searches a month',
                                                                       'Own name at position 1', 'Pages to make'],
                                                           'rows': rows}}]})
     mids = sorted({m['market'] for d in datas for m in d['markets']})
-    heat = [[d['hotel']] + [nice(next((m['searches'] for m in d['markets'] if m['market'] == x), 0)) or '0'
+    heat = [[d['hotel']] + [next((_mk_searches(m) for m in d['markets'] if m['market'] == x), '0')
                             for x in mids] for d in datas]
     secs.append({'title': 'Searches a month by hotel and market', 'blocks': [{'table': {'columns': ['Hotel'] + mids,
                                                                                          'rows': heat}}]})
@@ -1449,7 +1511,7 @@ def _xlsx(path, datas, day):
                          r['priority'], r['current_position'], r['current_page'], r['target_page'], r['action'],
                          r['flags'], r['evidence']])
         for g in d['pages_to_make']:
-            pages.append([d['hotel'], g['action'], g['page'], ', '.join(g['markets']), g['searches'],
+            pages.append([d['hotel'], g['action'], g['page'], ', '.join(g['markets']), g['searches'], g['searches_yandex'],
                           ', '.join(g['keywords']), (d.get('briefs') or {}).get(g['key'], '')])
         for mid, t in sorted(d['tracked'].items()):
             for k in t['keywords']:
@@ -1461,13 +1523,16 @@ def _xlsx(path, datas, day):
                             'Position now', 'Score', 'Priority', 'Why'], opp, {'Why': 70})
     sheet('Keyword map', ['Hotel', 'Market', 'Keyword', 'In English', 'Type', 'Searches a month', 'Priority',
                           'Position now', 'Page now', 'Target page', 'Action', 'Flags', 'Evidence'], kmap)
-    sheet('Pages to create', ['Hotel', 'Action', 'Page', 'Markets', 'Searches a month', 'Keywords', 'Brief'], pages,
+    sheet('Pages to create', ['Hotel', 'Action', 'Page', 'Markets', 'Searches a month (Google)',
+                              'Searches a month (Yandex)', 'Keywords', 'Brief'], pages,
           {'Keywords': 60, 'Brief': 60})
     sheet('Tracked', ['Hotel', 'Market', 'Keyword', 'In English', 'Type', 'Searches a month', 'Baseline position',
                       'Baseline date'], trk)
     sheet('Method', ['Item', 'Detail'], [
         ['Searches a month', 'Google Ads Keyword Planner estimate, 12-month average, for the market\'s country and '
                              'language. Rounded by Google.'],
+        ['Searches a month, ru-RU', 'Yandex Wordstat: searches in the last month containing the words. Counts '
+                                    'overlap: do not add them up or compare them with Google.'],
         ['Position', 'Search Console average position (16 months) unless a paid ranking check was run.'],
         ['Score', 'log10(searches + 10) x relevance x chance to win; weights in data/keyword-scoring.json.'],
         ['Priority', 'High = top 20% of scores in the market, medium = next 40%, low = the rest.'],

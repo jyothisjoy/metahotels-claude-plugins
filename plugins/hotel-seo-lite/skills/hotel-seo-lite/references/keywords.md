@@ -48,7 +48,7 @@ Keyword Planner cache, so the second hotel in the same market costs fewer calls.
    seed is in the wrong alphabet for the market. Latin text is fine for brand, landmark and competitor seeds.
 3. **`keyword_expand(domain, slug, market)`** (background job; call `job_status` while it runs). It gets Keyword
    Planner ideas and searches per month for the market's country and language. If it stops on quota, tell the
-   user and run it again later: finished calls are cached.
+   user and run it again later: finished calls are cached. **For `ru-RU`, do the Russia steps below first.**
 4. **Label every candidate.** Call `keyword_candidates` page by page (150 at a time), then **`save_keyword_labels`**
    for each page: `{keyword, keep, type, intent, relevance, variant_group, english, note?}`.
    - `intent`: `book` (ready to book), `research` (comparing), `info` (a fact), `navigational` (looking for a
@@ -66,6 +66,42 @@ Keyword Planner cache, so the second hotel in the same market costs fewer calls.
 6. **`keyword_score(domain, slug, market)`**: scores come from `data/keyword-scoring.json` (searches × relevance ×
    chance to win). Look at the top 15 and check they make sense. A wrong label is the usual cause; fix it and
    score again.
+
+### Russia (`ru-RU`): Yandex Wordstat
+
+Google's Keyword Planner cannot target Russia, so these searches come from Yandex Wordstat. Only `ru-RU` uses it:
+Russian in any other country (`ru-KZ`, `ru-AE`) stays on Keyword Planner. Assume the user knows neither Russian nor
+keyword research: you choose the words, they only sign in.
+
+Run the other markets first, so nothing waits on the user. After `save_keyword_seeds`:
+
+1. **Choose 8 to 12 short Russian phrases** (5 to 15 allowed) from the seeds. Wordstat returns every search
+   *containing* the words, so short phrases find the long ones. No long phrases or near-copies. Cover the hotel name,
+   city + отель, area or main landmark + отель, 2 or 3 real features (beachfront, all inclusive, water park), families
+   or couples, and a season if it matters. Use only what the hotel has.
+2. Call **`wordstat_plan(domain, slug, phrases)`** with `english` and a short `why` for each. Show the phrases with
+   their meanings and ask which way to go:
+   - **Claude reads the pages in Chrome** (needs the Claude in Chrome extension), or
+   - **the user downloads the files** with the guide.
+   Say once that Yandex's general terms limit automated and commercial use, so it is the user's choice.
+3. **In Chrome:** if several browsers are connected, let the user pick one. Open the first `link` in a new tab. If it
+   goes to the Yandex login page, ask the user to sign in and stop until they say it is done. Never type a password,
+   create an account or solve a robot check: the user does that. Then, for each phrase, one at a time:
+   - open its `link`, wait for the list, and check that the region box says Россия;
+   - read the page text and save it unchanged (with the `URL:` line, so the region can be checked) to
+     `save_page_as`. The first page, about 200 searches, is enough. Do not press "Показать ещё" in a loop.
+   If Yandex blocks or limits the searches, stop and switch to the guide. Close your tab at the end.
+   **By hand:** give the path of the `guide` and the `folder`, then stop and wait until the user says the files are
+   ready. They may also give you the file paths.
+4. Call **`wordstat_import(domain, slug, files=[...])`** (`files` only for paths outside the folder). Get again only
+   `phrases_missing` and files with a `problem`. Go on without a phrase that has no results in Wordstat.
+5. If a strong topic turns up that no phrase covered, offer **one** second round of up to 5 phrases. Call
+   `wordstat_plan` with the first phrases, in the same order, plus the new ones. Saved results still count.
+6. Carry on with `keyword_expand`, labels and score as usual. Many results are other hotels' names: label them
+   `competitor`.
+
+These are Yandex searches *containing* the words in the last month. Never add them up, add them to Google numbers or
+compare them with other markets. Positions, and `--serp`, are Google's, not Yandex's.
 
 ## 3. Per hotel
 
@@ -119,7 +155,7 @@ Keyword Planner cache, so the second hotel in the same market costs fewer calls.
 
 Per hotel (the domain folder for a single hotel, `hotels/<slug>/` in a group):
 `keywords/<lang-CC>/` holds `sources.json`, `seeds.json`, `ideas.csv`, `volumes.csv`, `candidates.csv`,
-`labels.json`, `serp.json` and `scored.csv`. The hotel folder also holds `keyword-map.csv`,
+`labels.json`, `serp.json` and `scored.csv` (`ru-RU` also has `wordstat/`: plan, guide and results). The hotel folder also holds `keyword-map.csv`,
 `keyword-map-edits.json` and `tracked.json`. Every file carries the market, `generated_on` and the data dates.
 Deliverables go in `<domain>/keyword-research-<date>/`. The Keyword Planner cache is in
 `~/.metahotels-seo/keyword-cache/`.

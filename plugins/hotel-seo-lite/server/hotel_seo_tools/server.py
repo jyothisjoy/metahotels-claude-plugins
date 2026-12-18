@@ -744,10 +744,28 @@ def keyword_expand(domain: str, slug: str, market: str, refresh: bool = False, w
     """Keyword Planner for one hotel x market, in the market's country and language: ideas from the seeds and the
     hotel's main page, volumes for seeds + ideas + Search Console queries. Writes ideas.csv, volumes.csv,
     candidates.csv (spelling variants merged, at most 1,500). Cached per market for 30 days (refresh=true ignores
-    the cache). Background job."""
+    the cache). ru-RU uses the Yandex Wordstat results instead (wordstat_plan, wordstat_import). Background job."""
     from . import keyword_research as kr
     job = _start_job('keywords', _kw, kr.keyword_expand, domain, slug, market, refresh=refresh)
     return _wait(job, wait_seconds)
+
+
+@mcp.tool()
+def wordstat_plan(domain: str, slug: str, phrases: list[dict], market: str = 'ru-RU') -> dict:
+    """ru-RU only (Keyword Planner cannot target Russia). Saves the 5-15 short Russian phrases you chose [{phrase,
+    english, why?}] and returns a Yandex Wordstat link and a file name per phrase, to read in the user's Chrome, plus
+    a click-by-click HTML guide for a user who downloads the files by hand instead."""
+    from . import wordstat
+    return _kw(wordstat.plan, domain, slug, market, phrases)
+
+
+@mcp.tool()
+def wordstat_import(domain: str, slug: str, market: str = 'ru-RU', files: list[str] = []) -> dict:
+    """Read the Wordstat results in keywords/ru-RU/wordstat/ (saved page text, CSV or XLSX downloads), after copying
+    in any file paths given. Returns searches per file, files with a problem (wrong region, unreadable), old files
+    and phrases still missing. Then keyword_expand uses them."""
+    from . import wordstat
+    return _kw(wordstat.import_results, domain, slug, market, files)
 
 
 @mcp.tool()

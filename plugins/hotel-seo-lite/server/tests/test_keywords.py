@@ -188,13 +188,13 @@ def fake_apis(monkeypatch):
 
     def ideas(seeds, url, out_dir, countries, lang, limit=None, country_code=''):
         calls['ideas'] += 1
-        assert countries == ('RU',) and lang == 'ru'                  # the market's country and language
+        assert countries == ('KZ',) and lang == 'ru'                  # the market's country and language
         return {'checked': True, 'rows': [{'keyword': 'отель хургада all inclusive', 'avg_monthly_searches': 1300,
                                            'competition': 'HIGH', 'low_top_bid': 0.2, 'high_top_bid': 0.9}]}
 
     def volumes(kws, out_dir='.', countries=('AE',), language='en', country_code='', save=True):
         calls['volumes'] += 1
-        assert countries == ('RU',) and language == 'ru'
+        assert countries == ('KZ',) and language == 'ru'
         v = {'си вью резорт хургада': 320, 'отель хургада номера': 2400, 'отель хургада all inclusive': 1300,
              'новый год хургада отель': 200}
         return {'checked': True, 'rows': [{'keyword': k, 'avg_monthly_searches': v.get(kr.norm(k), 10),
@@ -204,7 +204,7 @@ def fake_apis(monkeypatch):
 
     def gsc_rows(prop, s, e, dims, groups=None):
         calls['gsc'] += 1
-        assert groups[0]['filters'][-1] == {'dimension': 'country', 'operator': 'equals', 'expression': 'rus'}
+        assert groups[0]['filters'][-1] == {'dimension': 'country', 'operator': 'equals', 'expression': 'kaz'}
         return [{'query': 'си вью резорт хургада', 'page': SITE + '/ru/', 'clicks': 30, 'impressions': 250,
                  'position': 1.2}]
 
@@ -229,11 +229,11 @@ SEEDS = [{'keyword': 'си вью резорт хургада', 'type': 'brand'}
          {'keyword': 'отель хургада номера', 'type': 'room-offer'},
          {'keyword': 'новый год хургада отель', 'type': 'seasonal'},
          {'keyword': 'отель хургада номера', 'type': 'room-offer'},          # duplicate
-         {'keyword': 'hurghada family hotel', 'type': 'feature'}]            # Latin in ru-RU: warning
+         {'keyword': 'hurghada family hotel', 'type': 'feature'}]            # Latin in ru-KZ: warning
 
 
 def _label_all(dom, slug):
-    rows = kr.keyword_candidates(dom, slug, 'ru-RU')['rows']
+    rows = kr.keyword_candidates(dom, slug, 'ru-KZ')['rows']
     labels = []
     for r in rows:
         k = kr.norm(r['keyword'])
@@ -244,47 +244,47 @@ def _label_all(dom, slug):
                        'variant_group': '', 'english': '' if k == 'новый год хургада отель' else f'meaning of {k}'})
     labels.append({'keyword': 'Rival Beach Hotel', 'keep': True, 'type': 'competitor', 'intent': 'navigational',
                    'relevance': 0})
-    return kr.save_keyword_labels(dom, slug, 'ru-RU', labels)
+    return kr.save_keyword_labels(dom, slug, 'ru-KZ', labels)
 
 
 def test_end_to_end(site, fake_apis, tmp_path):
     dom = str(site)
     slug = group.load(dom)['hotels'][0]['slug']
-    src = kr.keyword_sources(dom, slug, 'ru-RU')
+    src = kr.keyword_sources(dom, slug, 'ru-KZ')
     assert src['gsc_language_queries'] == 2 and src['gsc_country_queries'] == 1
     assert 'Марина Хургады' in src['place_names'] and 'хургада' in src['place_names']
     assert src['pages_in_language'] == 5 and src['competitor_hotels'] == ['Rival Beach Hotel']
 
-    res = kr.save_keyword_seeds(dom, slug, 'ru-RU', SEEDS)
+    res = kr.save_keyword_seeds(dom, slug, 'ru-KZ', SEEDS)
     assert res['seeds'] == 5
     assert any('duplicate' in w for w in res['warnings'])
     assert any('hurghada family hotel' in w and 'latin' in w for w in res['warnings'])
     assert not any('Sea View Resort Hurghada' in w for w in res['warnings'])   # Latin brand: fine
 
-    res = kr.keyword_expand(dom, slug, 'ru-RU')
+    res = kr.keyword_expand(dom, slug, 'ru-KZ')
     assert res['keyword_planner']['ideas_calls'] == 1 and res['keyword_planner']['volume_calls'] == 1
     before = dict(fake_apis)
-    res = kr.keyword_expand(dom, slug, 'ru-RU')                      # cached: no Keyword Planner call
+    res = kr.keyword_expand(dom, slug, 'ru-KZ')                      # cached: no Keyword Planner call
     assert fake_apis['ideas'] == before['ideas'] and fake_apis['volumes'] == before['volumes']
     assert res['keyword_planner']['ideas_calls'] == 0 and res['keyword_planner']['volume_calls'] == 0
-    kdir = group.hotel_dir(dom, slug) / 'keywords' / 'ru-RU'
+    kdir = group.hotel_dir(dom, slug) / 'keywords' / 'ru-KZ'
     for f in ('sources.json', 'seeds.json', 'ideas.csv', 'volumes.csv', 'candidates.csv'):
         assert (kdir / f).exists()
     first = kr._csv_read(kdir / 'candidates.csv')[0]
-    assert first['market'] == 'ru-RU' and first['generated_on'] and first['data_to'] == '2026-11-28'
+    assert first['market'] == 'ru-KZ' and first['generated_on'] and first['data_to'] == '2026-11-28'
 
     lab = _label_all(dom, slug)
     assert lab['still_to_label'] == 0 and lab['not_candidates'] == ['Rival Beach Hotel']
 
-    est = kr.keyword_serp_check(dom, slug, 'ru-RU', top_n=3)
+    est = kr.keyword_serp_check(dom, slug, 'ru-KZ', top_n=3)
     assert est['max_credits'] > 0 and fake_apis['serp'] == 0           # estimate only: nothing spent
-    kr.keyword_serp_check(dom, slug, 'ru-RU', top_n=3, confirm=True)
+    kr.keyword_serp_check(dom, slug, 'ru-KZ', top_n=3, confirm=True)
     serp_json = json.loads((kdir / 'serp.json').read_text(encoding='utf-8'))
-    assert all(e['market']['gl'] == 'ru' for e in serp_json['results'].values())
+    assert all(e['market']['gl'] == 'kz' for e in serp_json['results'].values())
 
-    sc = kr.keyword_score(dom, slug, 'ru-RU')
+    sc = kr.keyword_score(dom, slug, 'ru-KZ')
     scored = {r['keyword']: r for r in kr.load_scored(kdir)}
-    assert scored['отель хургада номера']['why'].startswith('People in Russia search this about 2,400 times')
+    assert scored['отель хургада номера']['why'].startswith('People in Kazakhstan search this about 2,400 times')
     assert scored['новый год хургада отель']['peak'] == ''           # flat fake months: no peak
     assert set(sc['by_priority']) <= {'high', 'medium', 'low'}
 
@@ -297,12 +297,12 @@ def test_end_to_end(site, fake_apis, tmp_path):
 
     brands = [k for k, r in scored.items() if r['type'] == 'brand']
     with pytest.raises(ValueError, match='track'):
-        kr.save_tracked_keywords(dom, slug, 'ru-RU', brands[:1])
+        kr.save_tracked_keywords(dom, slug, 'ru-KZ', brands[:1])
     with pytest.raises(ValueError, match='brand'):
-        kr.save_tracked_keywords(dom, slug, 'ru-RU', [k for k in scored if k not in brands])
-    tr = kr.save_tracked_keywords(dom, slug, 'ru-RU', list(scored))
+        kr.save_tracked_keywords(dom, slug, 'ru-KZ', [k for k in scored if k not in brands])
+    tr = kr.save_tracked_keywords(dom, slug, 'ru-KZ', list(scored))
     data = json.loads((group.hotel_dir(dom, slug) / 'tracked.json').read_text(encoding='utf-8'))
-    base = {k['keyword']: k['baseline_position'] for k in data['markets']['ru-RU']['keywords']}
+    base = {k['keyword']: k['baseline_position'] for k in data['markets']['ru-KZ']['keywords']}
     assert base['си вью резорт хургада'] == 1.2 and tr['tracked'] == len(scored)
 
     draft = kr.build_keyword_document(dom)

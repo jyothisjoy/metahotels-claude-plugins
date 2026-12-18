@@ -54,8 +54,8 @@ want. Any other request: use the tools below directly.
   per language and proposed markets), `save_group` (writes `<domain>/site.json` v2), `partition_crawl` (hotel,
   language, cluster and page type per page: `pages.csv`), `edit_site` (show / correct site.json).
 - **Snapshot:** `collect_snapshot`.
-- **Keywords:** `keyword_markets`, `keyword_sources`, `save_keyword_seeds`, `keyword_expand` (background job,
-  cached 30 days per market), `keyword_candidates`, `save_keyword_labels`, `keyword_serp_check` (`confirm=false`
+- **Keywords:** `keyword_markets`, `keyword_sources`, `save_keyword_seeds`, `wordstat_plan` and `wordstat_import`
+  (`ru-RU` only: Yandex results), `keyword_expand` (background job, cached 30 days per market), `keyword_candidates`, `save_keyword_labels`, `keyword_serp_check` (`confirm=false`
   first), `keyword_score`, `build_keyword_map`, `save_keyword_map_edits`, `save_tracked_keywords`,
   `build_keyword_document`.
 - **On-page:** `onpage_capabilities`, `onpage_check` (job), `onpage_worklist`, `save_onpage_drafts`,
