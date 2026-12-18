@@ -640,7 +640,7 @@ wheels = [
 
 [[package]]
 name = "hotel-seo-lite-tools"
-version = "0.1.6"
+version = "0.1.7"
 source = { editable = "." }
 dependencies = [
     { name = "beautifulsoup4" },

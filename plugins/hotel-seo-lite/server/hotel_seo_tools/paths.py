@@ -31,6 +31,8 @@ def _client_secret():
 
 
 CLIENT_SECRET = _client_secret()
+CLIENT_FILE_ACCOUNT = 'metahotels.m@gmail.com'     # its Google Drive holds the file, shared with nobody
+CLIENT_FILE_FOLDER = 'https://drive.google.com/drive/folders/1KgUScqtLb2-8ht4CLtHoTBrYLN0HJPUt'
 
 GCP_PROJECT = 'metahotels-analytics'
 GA_SCOPE = 'https://www.googleapis.com/auth/analytics.readonly'

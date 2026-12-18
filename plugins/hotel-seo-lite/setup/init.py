@@ -2,6 +2,9 @@
 
 Run from the plugin folder with uv (which provides Python):
   uv run --project <plugin>/server python <plugin>/setup/init.py [--check] [--skip-google] [--skip-desktop]
+                                                            [--client-file <client_secret.json>]
+
+Nothing is installed without the MetaHotels Google client file (client_secret.json); --client-file adds it.
 
 Steps:
   1. LibreCrawl at the pinned version in ~/.metahotels-seo/librecrawl (patched to
@@ -62,6 +65,45 @@ def find_uv():
         if cand.exists():
             return str(cand)
     sys.exit('uv not found. Install it first (see references/init.md, step 1).')
+
+
+# ---------------------------------------------------------------- 0. Google client file
+
+def client_file_problem(path):
+    """Why this is not the MetaHotels client_secret.json, or ''. Never repeats what is in the file."""
+    try:
+        data = json.loads(Path(path).read_text(encoding='utf-8-sig'))
+    except OSError:
+        return 'the file cannot be opened'
+    except ValueError:
+        return 'it is not a JSON file'
+    c = data.get('installed') if isinstance(data, dict) else None
+    if not isinstance(c, dict) or not all(c.get(k) for k in ('client_id', 'client_secret', 'project_id')):
+        return 'it is not a Google client file for a desktop app'
+    if c['project_id'] != paths.GCP_PROJECT:
+        return f'it belongs to another Google project (it must be {paths.GCP_PROJECT})'
+    return ''
+
+
+def require_client_file(new=''):
+    """Stop before anything is installed unless the Google client file is here; `new` is a copy to save first."""
+    home = paths.GOOGLE_DIR / 'client_secret.json'
+    if new:
+        new = Path(new).expanduser()
+        bad = client_file_problem(new)
+        if bad:
+            sys.exit(f'\nSETUP STOPPED: {new} was not used: {bad}. Nothing was installed.')
+        if new.resolve() != home.resolve():
+            paths.write_private(home, new.read_text(encoding='utf-8-sig'))
+        paths.CLIENT_SECRET = paths._client_secret()
+        say(f'  Google client file saved to {home}. You can delete the copy at {new}.')
+    bad = client_file_problem(paths.CLIENT_SECRET) if paths.CLIENT_SECRET.exists() else 'it is missing'
+    if bad:
+        sys.exit(f'\nSETUP STOPPED: the Google client file (client_secret.json) is needed first: {bad}. Nothing was '
+                 f'installed.\n  1. Open {paths.CLIENT_FILE_FOLDER} signed in as {paths.CLIENT_FILE_ACCOUNT}\n'
+                 f'     and download client_secret.json.\n'
+                 f'  2. Run init again with --client-file "<where you saved it>"\n'
+                 f'     (or save it yourself as {home}).')
 
 
 # ---------------------------------------------------------------- 1. LibreCrawl
@@ -200,9 +242,6 @@ def setup_desktop(uv):
         shutil.copy2(f, copy / f.name)
     paths.GOOGLE_DIR.mkdir(parents=True, exist_ok=True)
     secret = paths.CLIENT_SECRET
-    if not secret.exists():
-        sys.exit(f'  No Google OAuth client file. Put client_secret.json (from the MetaHotels admin, never from git) at\n'
-                 f'  {paths.GOOGLE_DIR / "client_secret.json"} or point HOTEL_SEO_CLIENT_SECRET at it, then run init again.')
     if secret.resolve() != (paths.GOOGLE_DIR / 'client_secret.json').resolve():
         paths.write_private(paths.GOOGLE_DIR / 'client_secret.json', secret.read_text(encoding='utf-8'))
     run([uv, 'sync', '--project', copy, '--quiet'])
@@ -246,6 +285,21 @@ def setup_desktop(uv):
 ADS_MANAGER_ID = '437-179-3247'    # MetaHotels Manager (Google Ads); Keyword Planner runs through it
 
 
+def google_state():
+    """(state, text): 'ready' or 'needed' (start hotel-seo-auth)."""
+    from hotel_seo_tools import gbp, keywords
+    bad = [r for r in health.check_google() if not r['ok']]
+    # a Business Profile API that is switched off is not fixed by signing in again
+    why = [f"{r['check']}: {r['detail']}" for r in bad if 'sign-in' in r['check'] or 'read-only' in r['check']]
+    for name, (ok, reason) in (('Keyword Planner', keywords.configured()), ('Business Profile', gbp.configured())):
+        if not ok:
+            why.append(f'{name}: {reason}')
+    if why:
+        return 'needed', 'NEEDED: start hotel-seo-auth now, it opens the browser. Why: ' + '; '.join(why)[:600]
+    return 'ready', 'already signed in on this computer, so no browser window opens. To use another account, run ' \
+                    'hotel-seo-auth.'
+
+
 def google_signin(no_browser=False):
     say('\n[4/5] Google sign-in')
     from hotel_seo_tools import keywords
@@ -254,12 +308,9 @@ def google_signin(no_browser=False):
         keywords.ADS_CONFIG.write_text(json.dumps({'login_customer_id': ADS_MANAGER_ID,
                                                    'customer_id': ADS_MANAGER_ID}, indent=2))
         say(f'  Keyword Planner: Google Ads manager {ADS_MANAGER_ID} saved to {keywords.ADS_CONFIG}')
-    rows = health.check_google()
-    from hotel_seo_tools import gbp
-    if all(r['ok'] for r in rows) and keywords.configured()[0] and gbp.configured()[0]:
-        for r in rows:
-            say(f"  {r['check']}: {r['detail']}")
-        say('  already signed in')
+    state, text = google_state()
+    if state != 'needed':
+        say(f'  {text}')
         return
     say('  Sign in as metahotels.m@gmail.com and allow every permission (Analytics, Search Console, Drive')
     say('  files, Google Ads, Business Profile). If Google shows "Google hasn\'t verified this app": click Advanced ->')
@@ -291,6 +342,7 @@ def final_check(test_crawl=True):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--check', action='store_true', help='health check only; install nothing')
+    ap.add_argument('--client-file', default='', help='the MetaHotels client_secret.json to save on this computer')
     ap.add_argument('--skip-google', action='store_true')
     ap.add_argument('--skip-desktop', action='store_true')
     ap.add_argument('--no-browser', action='store_true', help='print the Google sign-in link instead of opening it')
@@ -302,6 +354,7 @@ def main():
         ok = final_check(test_crawl=False)
         sys.exit(0 if ok else 1)
 
+    require_client_file(args.client_file)
     uv = find_uv()
     paths.HOME.mkdir(parents=True, exist_ok=True)
     install_librecrawl(uv, force=args.force_librecrawl)
@@ -315,6 +368,7 @@ def main():
     else:
         google_signin(no_browser=args.no_browser)
     ok = final_check()
+    say(f'\nGOOGLE SIGN-IN: {google_state()[1]}')
     say('\nAll set. Crawl a hotel website: /hotel-seo-lite crawl example-hotel.com' if ok
         else '\nSome checks failed; see the fix lines above.')
     say('API keys: MOZ_API, GEOAPIFY_KEY, SERPER_API, BING_WEBMASTER_API_KEY in the work folder .env. '

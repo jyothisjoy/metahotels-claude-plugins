@@ -28,21 +28,25 @@ You need access to the private repo and a GitHub login on your computer (see "Be
    /plugin install hotel-seo-lite@metahotels
    ```
    Then start a new Claude Code session.
-2. Run `/hotel-seo-lite init`. It installs what it needs (`uv`, which brings Python 3.11+, the LibreCrawl crawler,
+2. Sign in to Google Drive as **metahotels.m@gmail.com**, find
+   [`client_secret.json`](https://drive.google.com/drive/folders/1KgUScqtLb2-8ht4CLtHoTBrYLN0HJPUt) and download it. Keep it private
+   there: do not share the file or its folder. `init` stops without it and
+   never installs half a setup. Never send it by chat or email, or commit it.
+3. Run `/hotel-seo-lite init` and say where you saved the file; it is copied to the right place. It installs what it needs (`uv`, which brings Python 3.11+, the LibreCrawl crawler,
    Chromium for the PDFs, the desktop-app setup) and walks you through one Google sign-in as
    **metahotels.m@gmail.com** (get the password from the team; never put it in this repo). The sign-in covers GA4,
    Search Console (read only), Keyword Planner (through the MetaHotels Manager Ads account 437-179-3247) and the
    Business Profile. Allow every box. It takes 5 to 10 minutes.
-3. Add the API keys to the `.env` file in your work folder (you add them; Claude never reads or types them):
+4. Add the API keys to the `.env` file in your work folder (you add them; Claude never reads or types them):
    - `MOZ_API=`: moz.com API, free plan.
    - `GEOAPIFY_KEY=`: myprojects.geoapify.com, free. Used for nearby places.
    - `SERPER_API=`: serper.dev. Exact Google positions. Paid per search, and only used after you agree to the
      credit count.
-4. Site logins: export the team's site sheet as `sites.csv` into the work folder (columns Website Name, App name,
+5. Site logins: export the team's site sheet as `sites.csv` into the work folder (columns Website Name, App name,
    User name, App Password, Content endpoint). It holds application passwords: never commit it.
-5. Optional: Bing Webmaster (links, sitemaps and extra keyword ideas). Put `BING_WEBMASTER_API_KEY=` in `.env` (Bing
+6. Optional: Bing Webmaster (links, sitemaps and extra keyword ideas). Put `BING_WEBMASTER_API_KEY=` in `.env` (Bing
    Webmaster Tools, Settings, API access), or save it once per computer with `! uv run --quiet --project "<plugin>/server" hotel-seo-bing-login`.
-6. Check: `/hotel-seo-lite init --check` shows what works and what is missing. After the Google sign-in, run `/mcp`
+7. Check: `/hotel-seo-lite init --check` shows what works and what is missing. After the Google sign-in, run `/mcp`
    so the Search Console and GA4 servers reconnect.
 
 **The work folder** is the folder you start Claude in. Each site gets its own folder in it, named after the domain
